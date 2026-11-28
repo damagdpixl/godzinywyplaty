@@ -58,6 +58,14 @@ i są testowane na prawdziwym pasku co do grosza. Interfejs to Kotlin/Compose.
 - Zdjęcie paska czyta ML Kit na telefonie i nic nie jest wysyłane; rozpoznany tekst żyje tylko
   wtedy, gdy patrzysz na ekran porównania.
 
+## Instalacja
+
+- **Obtainium:** dodaj `https://github.com/damagdpixl/godzinywyplaty` jako źródło GitHub — aplikacja
+  bierze APK z najnowszego wydania i proponuje aktualizacje.
+- **Bezpośrednio:** pobierz APK z [Releases](https://github.com/damagdpixl/godzinywyplaty/releases/latest)
+  i otwórz na telefonie (Android 13+, jednorazowo zezwól na instalację z tego źródła).
+- APK jest na `arm64-v8a`; wydanie publikuje `scripts/release.sh`.
+
 ## Budowanie
 
 Instrukcja w [docs/BUILD.md](docs/BUILD.md) — JDK 17, Gradle 8.7, Android SDK 34, NDK 26.3 i Rust

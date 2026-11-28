@@ -59,6 +59,14 @@ against a real payslip to the grosz. The interface is Kotlin/Compose.
 - A payslip photo is read on the device by ML Kit and never uploaded; the recognised text is only
   kept while you look at the comparison screen.
 
+## Install
+
+- **Obtainium:** add `https://github.com/damagdpixl/godzinywyplaty` as a GitHub source — the app
+  reads the APK from the latest release and offers updates.
+- **Direct:** download the APK from [Releases](https://github.com/damagdpixl/godzinywyplaty/releases/latest)
+  and open it on the phone (Android 13+, allow installing from this source once).
+- The APK is `arm64-v8a`; a release is published with `scripts/release.sh`.
+
 ## Build
 
 See [docs/BUILD.md](docs/BUILD.md) — JDK 17, Gradle 8.7, Android SDK 34, NDK 26.3 and Rust with the

@@ -58,6 +58,14 @@
 - Фото паски читає ML Kit на телефоні й нікуди не надсилає; розпізнаний текст живе лише на екрані
   порівняння.
 
+## Встановлення
+
+- **Obtainium:** додай `https://github.com/damagdpixl/godzinywyplaty` як GitHub-джерело — застосунок
+  бере APK з останнього релізу й пропонує оновлення.
+- **Напряму:** завантаж APK з [Releases](https://github.com/damagdpixl/godzinywyplaty/releases/latest)
+  і відкрий на телефоні (Android 13+, одноразово дозволь встановлення з цього джерела).
+- APK зібраний під `arm64-v8a`; реліз публікує `scripts/release.sh`.
+
 ## Збірка
 
 Інструкція в [docs/BUILD.md](docs/BUILD.md) — JDK 17, Gradle 8.7, Android SDK 34, NDK 26.3 і Rust
