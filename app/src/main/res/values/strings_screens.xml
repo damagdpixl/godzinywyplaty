@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation -->
+    <string name="nav_today">Dziś</string>
+    <string name="nav_month">Miesiąc</string>
+    <string name="nav_calendar">Kalendarz</string>
+    <string name="nav_settings">Ustawienia</string>
+    <string name="common_back">Wróć</string>
+
+    <!-- Shared formats -->
+    <string name="month_title">%1$s %2$d</string>
+    <string name="time_range">%1$s–%2$s</string>
+    <string name="meta_join">%1$s · %2$s</string>
+    <string name="meta_join_night">%1$s · %2$s · noc %3$s</string>
+    <string name="meta_night">noc %1$s</string>
+    <string name="money_plus">+ %1$s</string>
+    <string name="money_minus">− %1$s</string>
+
+    <!-- Home -->
+    <string name="home_eyebrow">Ten miesiąc</string>
+    <string name="home_hero_title">Do wypłaty w %1$s</string>
+    <string name="home_approx">≈</string>
+    <string name="home_estimated">szacunkowo</string>
+    <string name="home_brutto_netto">brutto %1$s · netto %2$s</string>
+    <string name="home_stat_hours">godziny</string>
+    <string name="home_stat_night">nocne</string>
+    <string name="home_stat_overtime">nadgodziny</string>
+    <string name="home_stat_saturdays">soboty</string>
+    <string name="home_next_title">Następna zmiana</string>
+    <string name="home_next_empty_title">Brak zaplanowanych zmian</string>
+    <string name="home_next_empty_line">Dodaj zmianę, żeby zobaczyć, kiedy pracujesz.</string>
+    <string name="home_add">Dodaj zmianę</string>
+
+    <!-- Month -->
+    <string name="month_eyebrow">Wypłata</string>
+    <string name="month_hours">Przepracowane</string>
+    <string name="month_components">Składniki</string>
+    <string name="month_deductions">Potrącenia</string>
+    <string name="month_zus_emerytalna">Składka emerytalna</string>
+    <string name="month_zus_rentowa">Składka rentowa</string>
+    <string name="month_zus_chorobowa">Składka chorobowa</string>
+    <string name="month_zdrowotna">Składka zdrowotna</string>
+    <string name="month_pit">PIT</string>
+    <string name="month_ppk">PPK</string>
+    <string name="month_brutto">brutto</string>
+    <string name="month_netto">netto</string>
+    <string name="month_do_wyplaty">Do wypłaty</string>
+    <string name="month_days">Dni</string>
+    <string name="month_empty_title">Brak zmian w tym miesiącu</string>
+    <string name="month_empty_line">Wróć i dodaj zmianę, żeby zobaczyć wyliczenia.</string>
+    <string name="badge_saturday">sobota</string>
+    <string name="badge_overtime">nadgodziny</string>
+    <string name="badge_planned">planowana</string>
+
+    <!-- Add / edit shift -->
+    <string name="add_eyebrow">Zmiana</string>
+    <string name="add_title_new">Nowa zmiana</string>
+    <string name="add_title_edit">Edycja zmiany</string>
+    <string name="add_date">Data</string>
+    <string name="add_start">Od</string>
+    <string name="add_end">Do</string>
+    <string name="add_presets">Szybki wybór</string>
+    <string name="add_break">Przerwa</string>
+    <string name="add_break_paid">płatna</string>
+    <string name="add_break_unpaid">bezpłatna</string>
+    <string name="add_planned">Zaplanowana</string>
+    <string name="add_note">Notatka</string>
+    <string name="add_save">Zapisz</string>
+    <string name="add_delete">Usuń</string>
+    <string name="add_pick_date">Wybierz dzień</string>
+    <string name="add_pick_start">Godzina rozpoczęcia</string>
+    <string name="add_pick_end">Godzina zakończenia</string>
+    <string name="time_hours">Godzina</string>
+    <string name="time_minutes">Minuty</string>
+
+    <!-- Calendar -->
+    <string name="cal_eyebrow">Miesiąc</string>
+    <string name="cal_title">Kalendarz</string>
+    <string name="cal_prev">Poprzedni miesiąc</string>
+    <string name="cal_next">Następny miesiąc</string>
+    <string name="cal_select_hint">Wybierz dzień, żeby zobaczyć zmiany.</string>
+    <string name="cal_no_shifts">Brak zmian tego dnia</string>
+    <string name="cal_no_shifts_line">Dodaj zmianę na wybrany dzień.</string>
+    <string name="cal_add">Dodaj zmianę</string>
+
+    <!-- Settings -->
+    <string name="set_title">Ustawienia</string>
+    <string name="set_sec_rates">Stawki</string>
+    <string name="set_rate">Stawka godzinowa</string>
+    <string name="set_rate_suffix">zł/h</string>
+    <string name="set_min_rate">Stawka minimalna</string>
+    <string name="set_min_rate_helper">Podstawa dodatku nocnego — sprawdź aktualne minimum.</string>
+    <string name="set_sec_night">Noc</string>
+    <string name="set_night_base">Podstawa dodatku</string>
+    <string name="set_night_from">Noc od</string>
+    <string name="set_night_to">Noc do</string>
+    <string name="set_night_percent">Dodatek nocny</string>
+    <string name="set_sec_overtime">Nadgodziny</string>
+    <string name="set_ot_first">Pierwsze 2 godziny</string>
+    <string name="set_ot_beyond">Powyżej 2 godzin</string>
+    <string name="set_sunday">Niedziela</string>
+    <string name="set_holiday">Święto</string>
+    <string name="set_sec_weekend">Weekend</string>
+    <string name="set_saturday">Sobota (dodatek)</string>
+    <string name="set_sec_break">Przerwy</string>
+    <string name="set_break_minutes">Długość przerwy</string>
+    <string name="set_break_paid">Płatna przerwa</string>
+    <string name="set_break_helper">Bezpłatną przerwę odejmujemy od każdej zmiany.</string>
+    <string name="set_sec_deductions">Potrącenia</string>
+    <string name="set_ppk">PPK</string>
+    <string name="set_multisport">MultiSport</string>
+    <string name="set_pit_under26">Ulga dla młodych (do 26 lat)</string>
+    <string name="set_sec_a11y">Dostępność</string>
+    <string name="set_reduce_motion">Ogranicz animacje</string>
+    <string name="set_reduce_helper">Wyłącza animacje wejścia ekranów.</string>
+    <string name="set_suffix_percent">%</string>
+    <string name="set_min_suffix">min</string>
+    <string name="set_err_amount">Podaj kwotę, np. 31,50</string>
+    <string name="set_err_percent">Podaj procent od 0 do 100</string>
+    <string name="set_err_minutes">Podaj liczbę minut od 0 do 480</string>
+    <string name="set_err_time">Godzina w formacie 22:00</string>
+
+    <!-- Arrays -->
+    <string-array name="month_locative">
+        <item>styczniu</item>
+        <item>lutym</item>
+        <item>marcu</item>
+        <item>kwietniu</item>
+        <item>maju</item>
+        <item>czerwcu</item>
+        <item>lipcu</item>
+        <item>sierpniu</item>
+        <item>wrześniu</item>
+        <item>październiku</item>
+        <item>listopadzie</item>
+        <item>grudniu</item>
+    </string-array>
+    <string-array name="month_nominative">
+        <item>styczeń</item>
+        <item>luty</item>
+        <item>marzec</item>
+        <item>kwiecień</item>
+        <item>maj</item>
+        <item>czerwiec</item>
+        <item>lipiec</item>
+        <item>sierpień</item>
+        <item>wrzesień</item>
+        <item>październik</item>
+        <item>listopad</item>
+        <item>grudzień</item>
+    </string-array>
+    <string-array name="cal_weekdays">
+        <item>pon</item>
+        <item>wt</item>
+        <item>śr</item>
+        <item>czw</item>
+        <item>pt</item>
+        <item>sob</item>
+        <item>niedz</item>
+    </string-array>
+    <string-array name="add_preset_labels">
+        <item>6–14</item>
+        <item>4–12</item>
+        <item>14–22</item>
+        <item>10–18</item>
+    </string-array>
+    <string-array name="set_night_base_options">
+        <item>Minimalna</item>
+        <item>Własna</item>
+    </string-array>
+
+    <plurals name="shifts_count">
+        <item quantity="one">%d zmiana</item>
+        <item quantity="few">%d zmiany</item>
+        <item quantity="many">%d zmian</item>
+        <item quantity="other">%d zmiany</item>
+    </plurals>
+</resources>

@@ -1,0 +1,51 @@
+Manifest additions for app/src/main/AndroidManifest.xml — copy the blocks, do not reorder the file.
+
+1) Inside <manifest>, next to the existing <uses-permission>:
+
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+POST_NOTIFICATIONS is already declared. No SCHEDULE_EXACT_ALARM / USE_EXACT_ALARM: every
+alarm is deliberately inexact (setInexactRepeating / set), so none is needed.
+
+2) Inside <application>:
+
+    <receiver
+        android:name=".notify.ReminderReceiver"
+        android:exported="false" />
+
+    <receiver
+        android:name=".notify.BootReceiver"
+        android:exported="false">
+        <intent-filter>
+            <action android:name="android.intent.action.BOOT_COMPLETED" />
+        </intent-filter>
+    </receiver>
+
+    <receiver
+        android:name=".widget.MonthWidget"
+        android:exported="false"
+        android:label="@string/w_name">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/widget_info" />
+    </receiver>
+
+exported="false" is correct for all three: Android docs say a non-exported receiver still gets
+messages from the system and from its own app, which covers BOOT_COMPLETED and APPWIDGET_UPDATE.
+No intent-filter is needed for ACTION_DATE_CHANGED — the widget targets itself with an explicit
+PendingIntent, and app-targeted broadcasts reach it either way.
+
+3) Channel: nothing in the manifest. "reminder" is created in code by Reminder.ensureScheduled
+   (also reached from BootReceiver), so it exists before the first notification.
+
+4) Reminder first-run: MainActivity already calls Reminder.ensureScheduled(this) in onCreate.
+   If the entry point ever moves, keep that call — BootReceiver only covers reboots.
+
+5) Widget refresh scope: MonthWidget redraws on APPWIDGET_UPDATE and at midnight only. Saves made
+   in the app do not push to the widget until then; add an AppWidgetManager update after a save
+   if instant feedback is wanted (not wired — not requested).
+
+Files referenced: @xml/widget_info, @layout/widget_month, @string/w_name.

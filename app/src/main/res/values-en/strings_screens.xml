@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_today">Today</string>
+    <string name="nav_month">Month</string>
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_settings">Settings</string>
+    <string name="common_back">Back</string>
+
+    <string name="month_title">%1$s %2$d</string>
+    <string name="time_range">%1$s–%2$s</string>
+    <string name="meta_join">%1$s · %2$s</string>
+    <string name="meta_join_night">%1$s · %2$s · night %3$s</string>
+    <string name="meta_night">night %1$s</string>
+    <string name="money_plus">+ %1$s</string>
+    <string name="money_minus">− %1$s</string>
+
+    <string name="home_eyebrow">This month</string>
+    <string name="home_hero_title">Take-home in %1$s</string>
+    <string name="home_approx">≈</string>
+    <string name="home_estimated">estimated</string>
+    <string name="home_brutto_netto">gross %1$s · net %2$s</string>
+    <string name="home_stat_hours">hours</string>
+    <string name="home_stat_night">night</string>
+    <string name="home_stat_overtime">overtime</string>
+    <string name="home_stat_saturdays">Saturdays</string>
+    <string name="home_next_title">Next shift</string>
+    <string name="home_next_empty_title">No shifts scheduled</string>
+    <string name="home_next_empty_line">Add a shift to see when you are working.</string>
+    <string name="home_add">Add shift</string>
+
+    <string name="month_eyebrow">Payslip</string>
+    <string name="month_hours">Worked</string>
+    <string name="month_components">Components</string>
+    <string name="month_deductions">Deductions</string>
+    <string name="month_zus_emerytalna">Retirement contribution</string>
+    <string name="month_zus_rentowa">Disability contribution</string>
+    <string name="month_zus_chorobowa">Sickness contribution</string>
+    <string name="month_zdrowotna">Health contribution</string>
+    <string name="month_pit">PIT</string>
+    <string name="month_ppk">PPK</string>
+    <string name="month_brutto">gross</string>
+    <string name="month_netto">net</string>
+    <string name="month_do_wyplaty">Take-home</string>
+    <string name="month_days">Days</string>
+    <string name="month_empty_title">No shifts this month</string>
+    <string name="month_empty_line">Go back and add a shift to see the numbers.</string>
+    <string name="badge_saturday">Saturday</string>
+    <string name="badge_overtime">overtime</string>
+    <string name="badge_planned">planned</string>
+
+    <string name="add_eyebrow">Shift</string>
+    <string name="add_title_new">New shift</string>
+    <string name="add_title_edit">Edit shift</string>
+    <string name="add_date">Date</string>
+    <string name="add_start">From</string>
+    <string name="add_end">To</string>
+    <string name="add_presets">Quick pick</string>
+    <string name="add_break">Break</string>
+    <string name="add_break_paid">paid</string>
+    <string name="add_break_unpaid">unpaid</string>
+    <string name="add_planned">Planned</string>
+    <string name="add_note">Note</string>
+    <string name="add_save">Save</string>
+    <string name="add_delete">Delete</string>
+    <string name="add_pick_date">Pick a day</string>
+    <string name="add_pick_start">Start time</string>
+    <string name="add_pick_end">End time</string>
+    <string name="time_hours">Hour</string>
+    <string name="time_minutes">Minutes</string>
+
+    <string name="cal_eyebrow">Month</string>
+    <string name="cal_title">Calendar</string>
+    <string name="cal_prev">Previous month</string>
+    <string name="cal_next">Next month</string>
+    <string name="cal_select_hint">Select a day to see its shifts.</string>
+    <string name="cal_no_shifts">No shifts on this day</string>
+    <string name="cal_no_shifts_line">Add a shift on the selected day.</string>
+    <string name="cal_add">Add shift</string>
+
+    <string name="set_title">Settings</string>
+    <string name="set_sec_rates">Rates</string>
+    <string name="set_rate">Hourly rate</string>
+    <string name="set_rate_suffix">zł/h</string>
+    <string name="set_min_rate">Minimum rate</string>
+    <string name="set_min_rate_helper">Base for the night bonus — check the current minimum.</string>
+    <string name="set_sec_night">Night</string>
+    <string name="set_night_base">Bonus base</string>
+    <string name="set_night_from">Night from</string>
+    <string name="set_night_to">Night to</string>
+    <string name="set_night_percent">Night bonus</string>
+    <string name="set_sec_overtime">Overtime</string>
+    <string name="set_ot_first">First 2 hours</string>
+    <string name="set_ot_beyond">Beyond 2 hours</string>
+    <string name="set_sunday">Sunday</string>
+    <string name="set_holiday">Holiday</string>
+    <string name="set_sec_weekend">Weekend</string>
+    <string name="set_saturday">Saturday (bonus)</string>
+    <string name="set_sec_break">Breaks</string>
+    <string name="set_break_minutes">Break length</string>
+    <string name="set_break_paid">Paid break</string>
+    <string name="set_break_helper">An unpaid break is subtracted from every shift.</string>
+    <string name="set_sec_deductions">Deductions</string>
+    <string name="set_ppk">PPK</string>
+    <string name="set_multisport">MultiSport</string>
+    <string name="set_pit_under26">Under-26 relief</string>
+    <string name="set_sec_a11y">Accessibility</string>
+    <string name="set_reduce_motion">Reduce motion</string>
+    <string name="set_reduce_helper">Turns off screen enter animations.</string>
+    <string name="set_suffix_percent">%</string>
+    <string name="set_min_suffix">min</string>
+    <string name="set_err_amount">Enter an amount, e.g. 31.50</string>
+    <string name="set_err_percent">Enter a percentage from 0 to 100</string>
+    <string name="set_err_minutes">Enter minutes from 0 to 480</string>
+    <string name="set_err_time">Time in the 22:00 format</string>
+
+    <string-array name="month_locative">
+        <item>January</item>
+        <item>February</item>
+        <item>March</item>
+        <item>April</item>
+        <item>May</item>
+        <item>June</item>
+        <item>July</item>
+        <item>August</item>
+        <item>September</item>
+        <item>October</item>
+        <item>November</item>
+        <item>December</item>
+    </string-array>
+    <string-array name="month_nominative">
+        <item>January</item>
+        <item>February</item>
+        <item>March</item>
+        <item>April</item>
+        <item>May</item>
+        <item>June</item>
+        <item>July</item>
+        <item>August</item>
+        <item>September</item>
+        <item>October</item>
+        <item>November</item>
+        <item>December</item>
+    </string-array>
+    <string-array name="cal_weekdays">
+        <item>Mon</item>
+        <item>Tue</item>
+        <item>Wed</item>
+        <item>Thu</item>
+        <item>Fri</item>
+        <item>Sat</item>
+        <item>Sun</item>
+    </string-array>
+    <string-array name="add_preset_labels">
+        <item>6–14</item>
+        <item>4–12</item>
+        <item>14–22</item>
+        <item>10–18</item>
+    </string-array>
+    <string-array name="set_night_base_options">
+        <item>Minimum</item>
+        <item>Own</item>
+    </string-array>
+
+    <plurals name="shifts_count">
+        <item quantity="one">%d shift</item>
+        <item quantity="other">%d shifts</item>
+    </plurals>
+</resources>

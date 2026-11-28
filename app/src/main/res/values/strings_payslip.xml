@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="payslip_title">Zeskanuj pasek</string>
+    <string name="payslip_privacy">Zdjęcie zostaje na telefonie. Nie wysyłamy go nigdzie.</string>
+
+    <string name="payslip_pick_title">Dodaj zdjęcie paska</string>
+    <string name="payslip_pick_hint">Połóż pasek płasko, bez cienia.</string>
+    <string name="payslip_pick">Wybierz zdjęcie</string>
+    <string name="payslip_compare_with">Porównam z Twoimi wyliczeniami: %1$s</string>
+
+    <string name="payslip_scanning">Odczytuję pasek…</string>
+    <string name="payslip_scanning_hint">To dzieje się tylko na tym telefonie.</string>
+
+    <string name="payslip_error_title">Nie udało się odczytać</string>
+    <string name="payslip_err_unreadable">Nie udało się odczytać paska. Spróbuj jeszcze raz przy lepszym świetle, bez cienia.</string>
+    <string name="payslip_err_not_slip">To nie wygląda na pasek wypłaty.</string>
+    <string name="payslip_retry">Zrób inne zdjęcie</string>
+
+    <string name="payslip_manual_title">Wpisz kwoty z paska</string>
+    <string name="payslip_check_title">Sprawdź, co odczytałam</string>
+    <string name="payslip_check_hint">Popraw, jeśli coś się nie zgadza.</string>
+    <string name="payslip_check_field">Sprawdź: %1$s</string>
+    <string name="payslip_partial">Odczytano %1$d z %2$d kwot. Uzupełnij brakujące.</string>
+    <string name="payslip_manual">Wpisz kwoty ręcznie</string>
+    <string name="payslip_save">Zapisz pasek</string>
+    <string name="payslip_back">Wstecz</string>
+
+    <string name="payslip_compare_title">Porównanie z paskiem</string>
+    <string name="payslip_slip_vs_mine">Pasek %1$s · u mnie %2$s</string>
+    <string name="payslip_verdict_ok">Pasek zgadza się z wyliczeniami.</string>
+    <string name="payslip_verdict_minor">Drobne różnice. Sprawdź wskazane pozycje.</string>
+    <string name="payslip_verdict_major">Duże różnice. Sprawdź zmiany i stawki.</string>
+
+    <string name="payslip_cause_nights">Różnica w dodatku nocnym — sprawdź stawkę nocną i godziny nocne.</string>
+    <string name="payslip_cause_overtime">Różnica w nadgodzinach — sprawdź godziny nadliczbowe.</string>
+    <string name="payslip_cause_bonuses">Pasek ma premie lub dodatki, których nie ma w wyliczeniach.</string>
+    <string name="payslip_cause_deductions">Różnica w potrąceniach — ZUS, PIT lub MultiSport.</string>
+    <string name="payslip_cause_rate">Różnica w stawce godzinowej lub podstawie.</string>
+    <string name="payslip_cause_unknown">Nie wiadomo, skąd ta różnica. Sprawdź zmiany w tym miesiącu.</string>
+
+    <string name="payslip_field_brutto">Brutto</string>
+    <string name="payslip_field_netto">Netto</string>
+    <string name="payslip_field_do_wyplaty">Do wypłaty</string>
+    <string name="payslip_field_emerytalna">Składka emerytalna</string>
+    <string name="payslip_field_rentowa">Składka rentowa</string>
+    <string name="payslip_field_chorobowa">Składka chorobowa</string>
+    <string name="payslip_field_zdrowotna">Składka zdrowotna</string>
+    <string name="payslip_field_pit">Zaliczka na PIT</string>
+    <string name="payslip_field_pit_percent">Procent podatku</string>
+    <string name="payslip_field_multisport">MultiSport</string>
+    <string name="payslip_field_worked">Godziny przepracowane</string>
+    <string name="payslip_field_night">Godziny nocne</string>
+    <string name="payslip_field_overtime">Godziny nadliczbowe</string>
+    <string name="payslip_field_rate">Stawka godzinowa</string>
+</resources>

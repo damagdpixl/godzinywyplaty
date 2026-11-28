@@ -1,0 +1,176 @@
+package pl.godzinywyplaty.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import pl.godzinywyplaty.R
+import pl.godzinywyplaty.core.Settings
+import pl.godzinywyplaty.ui.components.PaperChip
+import pl.godzinywyplaty.ui.components.Segmented
+
+@Composable
+fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .enter()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(stringResource(R.string.set_title), style = TitleStyle, color = ink, modifier = Modifier.padding(top = 4.dp))
+
+        SectionCard(eyebrow = stringResource(R.string.set_sec_rates)) {
+            MoneyField(
+                label = stringResource(R.string.set_rate),
+                initial = settings.rate,
+                suffix = stringResource(R.string.set_rate_suffix),
+                onCommit = { onChange(settings.copy(rate = it)) },
+            )
+            Spacer(Modifier.height(12.dp))
+            MoneyField(
+                label = stringResource(R.string.set_min_rate),
+                initial = settings.minimumRate,
+                scale = 4,
+                onCommit = { onChange(settings.copy(minimumRate = it)) },
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.set_min_rate_helper), style = MetaStyle, color = muted)
+        }
+
+        SectionCard(eyebrow = stringResource(R.string.set_sec_night), tilt = 0.8f) {
+            Eyebrow(stringResource(R.string.set_night_base))
+            Spacer(Modifier.height(8.dp))
+            val bases = stringArrayResource(R.array.set_night_base_options)
+            Segmented(
+                options = bases.toList(),
+                selected = if (settings.nightBase == "own") 1 else 0,
+                onSelect = { index -> onChange(settings.copy(nightBase = if (index == 1) "own" else "minimum")) },
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.weight(1f)) {
+                    TimeField(
+                        label = stringResource(R.string.set_night_from),
+                        initialMin = settings.nightFromMin,
+                        onCommit = { onChange(settings.copy(nightFromMin = it)) },
+                    )
+                }
+                Box(Modifier.weight(1f)) {
+                    TimeField(
+                        label = stringResource(R.string.set_night_to),
+                        initialMin = settings.nightToMin,
+                        onCommit = { onChange(settings.copy(nightToMin = it)) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            PercentField(
+                label = stringResource(R.string.set_night_percent),
+                initial = settings.nightPercent,
+                onCommit = { onChange(settings.copy(nightPercent = it)) },
+            )
+        }
+
+        SectionCard(eyebrow = stringResource(R.string.set_sec_overtime)) {
+            PercentField(
+                label = stringResource(R.string.set_ot_first),
+                initial = settings.overtimeFirst2hPercent,
+                onCommit = { onChange(settings.copy(overtimeFirst2hPercent = it)) },
+            )
+            Spacer(Modifier.height(12.dp))
+            PercentField(
+                label = stringResource(R.string.set_ot_beyond),
+                initial = settings.overtimeBeyondPercent,
+                onCommit = { onChange(settings.copy(overtimeBeyondPercent = it)) },
+            )
+            Spacer(Modifier.height(12.dp))
+            PercentField(
+                label = stringResource(R.string.set_sunday),
+                initial = settings.sundayPercent,
+                onCommit = { onChange(settings.copy(sundayPercent = it)) },
+            )
+            Spacer(Modifier.height(12.dp))
+            PercentField(
+                label = stringResource(R.string.set_holiday),
+                initial = settings.holidayPercent,
+                onCommit = { onChange(settings.copy(holidayPercent = it)) },
+            )
+        }
+
+        SectionCard(eyebrow = stringResource(R.string.set_sec_weekend), tilt = 0.8f) {
+            MoneyField(
+                label = stringResource(R.string.set_saturday),
+                initial = settings.saturdayFlat,
+                onCommit = { onChange(settings.copy(saturdayFlat = it)) },
+            )
+        }
+
+        SectionCard(eyebrow = stringResource(R.string.set_sec_break)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    MinutesField(
+                        label = stringResource(R.string.set_break_minutes),
+                        initial = settings.breakMinutes.toString(),
+                        onCommit = { onChange(settings.copy(breakMinutes = it)) },
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                PaperChip(
+                    text = stringResource(R.string.set_break_paid),
+                    selected = settings.breakPaid,
+                    onClick = { onChange(settings.copy(breakPaid = !settings.breakPaid)) },
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.set_break_helper), style = MetaStyle, color = muted)
+        }
+
+        SectionCard(eyebrow = stringResource(R.string.set_sec_deductions), tilt = 0.8f) {
+            PercentField(
+                label = stringResource(R.string.set_ppk),
+                initial = settings.ppkPercent,
+                onCommit = { onChange(settings.copy(ppkPercent = it)) },
+            )
+            Spacer(Modifier.height(12.dp))
+            MoneyField(
+                label = stringResource(R.string.set_multisport),
+                initial = settings.multisport,
+                onCommit = { onChange(settings.copy(multisport = it)) },
+            )
+            Spacer(Modifier.height(12.dp))
+            PaperChip(
+                text = stringResource(R.string.set_pit_under26),
+                selected = settings.pitUnder26,
+                onClick = { onChange(settings.copy(pitUnder26 = !settings.pitUnder26)) },
+            )
+        }
+
+        SectionCard(eyebrow = stringResource(R.string.set_sec_a11y)) {
+            PaperChip(
+                text = stringResource(R.string.set_reduce_motion),
+                selected = settings.reduceMotion,
+                onClick = { onChange(settings.copy(reduceMotion = !settings.reduceMotion)) },
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.set_reduce_helper), style = MetaStyle, color = muted)
+        }
+
+        Spacer(Modifier.height(8.dp))
+    }
+}

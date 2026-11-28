@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="w_name">Выплата</string>
+    <string name="w_month">%1$s %2$d</string>
+    <string name="w_caption">К выплате</string>
+
+    <string name="rem_channel">Напоминание о сменах</string>
+    <string name="rem_channel_desc">Ежедневное напоминание заполнить часы</string>
+    <string name="rem_title">Заполните часы работы</string>
+    <string name="rem_text">Добавьте сегодняшнюю смену, чтобы выплата сошлась.</string>
+</resources>

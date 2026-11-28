@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_today">Сегодня</string>
+    <string name="nav_month">Месяц</string>
+    <string name="nav_calendar">Календарь</string>
+    <string name="nav_settings">Настройки</string>
+    <string name="common_back">Назад</string>
+
+    <string name="month_title">%1$s %2$d</string>
+    <string name="time_range">%1$s–%2$s</string>
+    <string name="meta_join">%1$s · %2$s</string>
+    <string name="meta_join_night">%1$s · %2$s · ночь %3$s</string>
+    <string name="meta_night">ночь %1$s</string>
+    <string name="money_plus">+ %1$s</string>
+    <string name="money_minus">− %1$s</string>
+
+    <string name="home_eyebrow">Этот месяц</string>
+    <string name="home_hero_title">К выплате в %1$s</string>
+    <string name="home_approx">≈</string>
+    <string name="home_estimated">ориентировочно</string>
+    <string name="home_brutto_netto">брутто %1$s · нетто %2$s</string>
+    <string name="home_stat_hours">часы</string>
+    <string name="home_stat_night">ночные</string>
+    <string name="home_stat_overtime">сверхурочные</string>
+    <string name="home_stat_saturdays">субботы</string>
+    <string name="home_next_title">Следующая смена</string>
+    <string name="home_next_empty_title">Нет запланированных смен</string>
+    <string name="home_next_empty_line">Добавьте смену, чтобы видеть график.</string>
+    <string name="home_add">Добавить смену</string>
+
+    <string name="month_eyebrow">Выплата</string>
+    <string name="month_hours">Отработано</string>
+    <string name="month_components">Составляющие</string>
+    <string name="month_deductions">Удержания</string>
+    <string name="month_zus_emerytalna">Пенсионный взнос</string>
+    <string name="month_zus_rentowa">Взнос на страхование</string>
+    <string name="month_zus_chorobowa">Больничный взнос</string>
+    <string name="month_zdrowotna">Взнос на здоровье</string>
+    <string name="month_pit">НДФЛ</string>
+    <string name="month_ppk">ППК</string>
+    <string name="month_brutto">брутто</string>
+    <string name="month_netto">нетто</string>
+    <string name="month_do_wyplaty">К выплате</string>
+    <string name="month_days">Дни</string>
+    <string name="month_empty_title">Нет смен в этом месяце</string>
+    <string name="month_empty_line">Вернитесь и добавьте смену, чтобы увидеть расчёт.</string>
+    <string name="badge_saturday">суббота</string>
+    <string name="badge_overtime">сверхурочные</string>
+    <string name="badge_planned">запланирована</string>
+
+    <string name="add_eyebrow">Смена</string>
+    <string name="add_title_new">Новая смена</string>
+    <string name="add_title_edit">Редактирование смены</string>
+    <string name="add_date">Дата</string>
+    <string name="add_start">С</string>
+    <string name="add_end">До</string>
+    <string name="add_presets">Быстрый выбор</string>
+    <string name="add_break">Перерыв</string>
+    <string name="add_break_paid">оплачиваемый</string>
+    <string name="add_break_unpaid">неоплачиваемый</string>
+    <string name="add_planned">Запланирована</string>
+    <string name="add_note">Заметка</string>
+    <string name="add_save">Сохранить</string>
+    <string name="add_delete">Удалить</string>
+    <string name="add_pick_date">Выберите день</string>
+    <string name="add_pick_start">Время начала</string>
+    <string name="add_pick_end">Время окончания</string>
+    <string name="time_hours">Час</string>
+    <string name="time_minutes">Минуты</string>
+
+    <string name="cal_eyebrow">Месяц</string>
+    <string name="cal_title">Календарь</string>
+    <string name="cal_prev">Предыдущий месяц</string>
+    <string name="cal_next">Следующий месяц</string>
+    <string name="cal_select_hint">Выберите день, чтобы увидеть смены.</string>
+    <string name="cal_no_shifts">Нет смен в этот день</string>
+    <string name="cal_no_shifts_line">Добавьте смену на выбранный день.</string>
+    <string name="cal_add">Добавить смену</string>
+
+    <string name="set_title">Настройки</string>
+    <string name="set_sec_rates">Ставки</string>
+    <string name="set_rate">Почасовая ставка</string>
+    <string name="set_rate_suffix">zł/h</string>
+    <string name="set_min_rate">Минимальная ставка</string>
+    <string name="set_min_rate_helper">База ночной надбавки — проверьте актуальный минимум.</string>
+    <string name="set_sec_night">Ночь</string>
+    <string name="set_night_base">База надбавки</string>
+    <string name="set_night_from">Ночь с</string>
+    <string name="set_night_to">Ночь до</string>
+    <string name="set_night_percent">Ночная надбавка</string>
+    <string name="set_sec_overtime">Сверхурочные</string>
+    <string name="set_ot_first">Первые 2 часа</string>
+    <string name="set_ot_beyond">Свыше 2 часов</string>
+    <string name="set_sunday">Воскресенье</string>
+    <string name="set_holiday">Праздник</string>
+    <string name="set_sec_weekend">Выходные</string>
+    <string name="set_saturday">Суббота (надбавка)</string>
+    <string name="set_sec_break">Перерывы</string>
+    <string name="set_break_minutes">Длительность перерыва</string>
+    <string name="set_break_paid">Оплачиваемый перерыв</string>
+    <string name="set_break_helper">Неоплачиваемый перерыв вычитаем из каждой смены.</string>
+    <string name="set_sec_deductions">Удержания</string>
+    <string name="set_ppk">ППК</string>
+    <string name="set_multisport">MultiSport</string>
+    <string name="set_pit_under26">Льгота для молодёжи (до 26 лет)</string>
+    <string name="set_sec_a11y">Доступность</string>
+    <string name="set_reduce_motion">Ограничить анимации</string>
+    <string name="set_reduce_helper">Отключает анимации появления экранов.</string>
+    <string name="set_suffix_percent">%</string>
+    <string name="set_min_suffix">мин</string>
+    <string name="set_err_amount">Укажите сумму, напр. 31,50</string>
+    <string name="set_err_percent">Укажите процент от 0 до 100</string>
+    <string name="set_err_minutes">Укажите количество минут от 0 до 480</string>
+    <string name="set_err_time">Время в формате 22:00</string>
+
+    <string-array name="month_locative">
+        <item>январе</item>
+        <item>феврале</item>
+        <item>марте</item>
+        <item>апреле</item>
+        <item>мае</item>
+        <item>июне</item>
+        <item>июле</item>
+        <item>августе</item>
+        <item>сентябре</item>
+        <item>октябре</item>
+        <item>ноябре</item>
+        <item>декабре</item>
+    </string-array>
+    <string-array name="month_nominative">
+        <item>январь</item>
+        <item>февраль</item>
+        <item>март</item>
+        <item>апрель</item>
+        <item>май</item>
+        <item>июнь</item>
+        <item>июль</item>
+        <item>август</item>
+        <item>сентябрь</item>
+        <item>октябрь</item>
+        <item>ноябрь</item>
+        <item>декабрь</item>
+    </string-array>
+    <string-array name="cal_weekdays">
+        <item>пн</item>
+        <item>вт</item>
+        <item>ср</item>
+        <item>чт</item>
+        <item>пт</item>
+        <item>сб</item>
+        <item>вс</item>
+    </string-array>
+    <string-array name="add_preset_labels">
+        <item>6–14</item>
+        <item>4–12</item>
+        <item>14–22</item>
+        <item>10–18</item>
+    </string-array>
+    <string-array name="set_night_base_options">
+        <item>Минимальная</item>
+        <item>Своя</item>
+    </string-array>
+
+    <plurals name="shifts_count">
+        <item quantity="one">%d смена</item>
+        <item quantity="few">%d смены</item>
+        <item quantity="many">%d смен</item>
+        <item quantity="other">%d смены</item>
+    </plurals>
+</resources>

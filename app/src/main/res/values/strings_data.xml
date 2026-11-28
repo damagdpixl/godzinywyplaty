@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="w_name">Wypłata</string>
+    <string name="w_month">%1$s %2$d</string>
+    <string name="w_caption">Do wypłaty</string>
+
+    <string name="rem_channel">Przypomnienie o zmianach</string>
+    <string name="rem_channel_desc">Codzienne przypomnienie o dopisaniu godzin</string>
+    <string name="rem_title">Uzupełnij godziny pracy</string>
+    <string name="rem_text">Dopisz dzisiejszą zmianę, żeby wypłata się zgadzała.</string>
+</resources>

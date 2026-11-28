@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="payslip_title">Scan a payslip</string>
+    <string name="payslip_privacy">The photo stays on your phone. We never send it anywhere.</string>
+
+    <string name="payslip_pick_title">Add a photo of the payslip</string>
+    <string name="payslip_pick_hint">Lay it flat, out of any shadow.</string>
+    <string name="payslip_pick">Choose a photo</string>
+    <string name="payslip_compare_with">I will compare it with your numbers: %1$s</string>
+
+    <string name="payslip_scanning">Reading the payslip…</string>
+    <string name="payslip_scanning_hint">This happens only on this phone.</string>
+
+    <string name="payslip_error_title">Could not read it</string>
+    <string name="payslip_err_unreadable">Could not read the payslip. Try again in better light, without a shadow.</string>
+    <string name="payslip_err_not_slip">That does not look like a payslip.</string>
+    <string name="payslip_retry">Take another photo</string>
+
+    <string name="payslip_manual_title">Enter the amounts from the payslip</string>
+    <string name="payslip_check_title">Check what I read</string>
+    <string name="payslip_check_hint">Fix anything that looks wrong.</string>
+    <string name="payslip_check_field">Check: %1$s</string>
+    <string name="payslip_partial">Read %1$d of %2$d amounts. Fill in the rest.</string>
+    <string name="payslip_manual">Enter amounts by hand</string>
+    <string name="payslip_save">Save payslip</string>
+    <string name="payslip_back">Back</string>
+
+    <string name="payslip_compare_title">Payslip vs my numbers</string>
+    <string name="payslip_slip_vs_mine">Payslip %1$s · mine %2$s</string>
+    <string name="payslip_verdict_ok">The payslip matches my numbers.</string>
+    <string name="payslip_verdict_minor">Small differences. Check the marked lines.</string>
+    <string name="payslip_verdict_major">Big differences. Check shifts and rates.</string>
+
+    <string name="payslip_cause_nights">Difference in the night allowance — check the night rate and night hours.</string>
+    <string name="payslip_cause_overtime">Difference in overtime — check the overtime hours.</string>
+    <string name="payslip_cause_bonuses">The payslip has bonuses or extras that are not in my numbers.</string>
+    <string name="payslip_cause_deductions">Difference in deductions — ZUS, PIT or MultiSport.</string>
+    <string name="payslip_cause_rate">Difference in the hourly rate or the base pay.</string>
+    <string name="payslip_cause_unknown">Not sure where the difference comes from. Check the shifts for this month.</string>
+
+    <string name="payslip_field_brutto">Gross</string>
+    <string name="payslip_field_netto">Net</string>
+    <string name="payslip_field_do_wyplaty">Take-home</string>
+    <string name="payslip_field_emerytalna">Pension contribution</string>
+    <string name="payslip_field_rentowa">Disability contribution</string>
+    <string name="payslip_field_chorobowa">Sickness contribution</string>
+    <string name="payslip_field_zdrowotna">Health contribution</string>
+    <string name="payslip_field_pit">PIT advance</string>
+    <string name="payslip_field_pit_percent">Tax percent</string>
+    <string name="payslip_field_multisport">MultiSport</string>
+    <string name="payslip_field_worked">Hours worked</string>
+    <string name="payslip_field_night">Night hours</string>
+    <string name="payslip_field_overtime">Overtime hours</string>
+    <string name="payslip_field_rate">Hourly rate</string>
+</resources>

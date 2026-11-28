@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="payslip_title">Скануй розрахунковий лист</string>
+    <string name="payslip_privacy">Фото залишається на телефоні. Ми нікуди його не надсилаємо.</string>
+
+    <string name="payslip_pick_title">Додай фото розрахункового листа</string>
+    <string name="payslip_pick_hint">Поклади лист рівно, без тіні.</string>
+    <string name="payslip_pick">Вибрати фото</string>
+    <string name="payslip_compare_with">Порівняю з твоїми розрахунками: %1$s</string>
+
+    <string name="payslip_scanning">Читаю розрахунковий лист…</string>
+    <string name="payslip_scanning_hint">Це відбувається лише на цьому телефоні.</string>
+
+    <string name="payslip_error_title">Не вдалося прочитати</string>
+    <string name="payslip_err_unreadable">Не вдалося прочитати розрахунковий лист. Спробуй ще раз при кращому світлі, без тіні.</string>
+    <string name="payslip_err_not_slip">Це не схоже на розрахунковий лист.</string>
+    <string name="payslip_retry">Зробити інше фото</string>
+
+    <string name="payslip_manual_title">Введи суми з листа</string>
+    <string name="payslip_check_title">Перевір, що я прочитала</string>
+    <string name="payslip_check_hint">Виправ, якщо щось не збігається.</string>
+    <string name="payslip_check_field">Перевір: %1$s</string>
+    <string name="payslip_partial">Прочитано %1$d з %2$d сум. Заповни решту.</string>
+    <string name="payslip_manual">Ввести суми вручну</string>
+    <string name="payslip_save">Зберегти лист</string>
+    <string name="payslip_back">Назад</string>
+
+    <string name="payslip_compare_title">Порівняння з листом</string>
+    <string name="payslip_slip_vs_mine">Лист %1$s · у мене %2$s</string>
+    <string name="payslip_verdict_ok">Лист збігається з розрахунками.</string>
+    <string name="payslip_verdict_minor">Невеликі розбіжності. Перевір позначені рядки.</string>
+    <string name="payslip_verdict_major">Великі розбіжності. Перевір зміни та ставки.</string>
+
+    <string name="payslip_cause_nights">Різниця в нічній доплаті — перевір нічну ставку та нічні години.</string>
+    <string name="payslip_cause_overtime">Різниця в надурочних — перевір години надурочних.</string>
+    <string name="payslip_cause_bonuses">У листі є премії або доплати, яких немає в розрахунках.</string>
+    <string name="payslip_cause_deductions">Різниця у відрахуваннях — ZUS, PIT або MultiSport.</string>
+    <string name="payslip_cause_rate">Різниця в погодинній ставці або базовій оплаті.</string>
+    <string name="payslip_cause_unknown">Незрозуміло, звідки ця різниця. Перевір зміни цього місяця.</string>
+
+    <string name="payslip_field_brutto">Брутто</string>
+    <string name="payslip_field_netto">Нетто</string>
+    <string name="payslip_field_do_wyplaty">До виплати</string>
+    <string name="payslip_field_emerytalna">Пенсійний внесок</string>
+    <string name="payslip_field_rentowa">Внесок на інвалідність</string>
+    <string name="payslip_field_chorobowa">Внесок на хворобу</string>
+    <string name="payslip_field_zdrowotna">Внесок на здоров\'я</string>
+    <string name="payslip_field_pit">Аванс PIT</string>
+    <string name="payslip_field_pit_percent">Відсоток податку</string>
+    <string name="payslip_field_multisport">MultiSport</string>
+    <string name="payslip_field_worked">Відпрацьовані години</string>
+    <string name="payslip_field_night">Нічні години</string>
+    <string name="payslip_field_overtime">Години надурочних</string>
+    <string name="payslip_field_rate">Погодинна ставка</string>
+</resources>
