@@ -37,6 +37,10 @@ JAVA_HOME="C:\path\to\jdk17" gradle assembleRelease
 `keystore.properties` (never committed) holds the signing config; without it Gradle produces an
 unsigned release APK.
 
+**Rust is compiled only on the Windows workstation.** The homelab receives finished artifacts
+(`dist/*.apk`, `dist/*.so`, `SHA256SUMS`) and never needs cargo, Gradle or the NDK — see
+[`docs/BUILD.md`](docs/BUILD.md) and `scripts/build_all.sh`.
+
 > Windows note: if a standalone Rust is earlier in `PATH` than the rustup proxies, android-target
 > builds fail with *"can't find crate for `core`"*. Put `~/.cargo/bin` first, and `cargo clean` once
 > if you previously built with the MSVC toolchain.

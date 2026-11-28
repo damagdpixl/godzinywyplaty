@@ -179,7 +179,8 @@ fun MonthScreen(
 private fun isZero(value: String): Boolean = (value.toBigDecimalOrNull() ?: BigDecimal.ZERO).signum() == 0
 
 @Composable
-private fun minus(amount: String): String = stringResource(R.string.money_minus, Money.zl(amount))
+private fun minus(amount: String): String =
+    if (isZero(amount)) Money.zl(amount) else stringResource(R.string.money_minus, Money.zl(amount))
 
 @Composable
 private fun plus(amount: String): String = stringResource(R.string.money_plus, Money.zl(amount))

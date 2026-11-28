@@ -5,9 +5,9 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.godzinywyplaty.data.Repo
 import pl.godzinywyplaty.notify.Reminder
 import pl.godzinywyplaty.ui.screens.AppNav
@@ -24,8 +24,8 @@ class MainActivity : ComponentActivity() {
         Reminder.ensureScheduled(this)
 
         setContent {
-            val shifts by repo.shifts.collectAsStateWithLifecycle()
-            val settings by repo.settings.collectAsStateWithLifecycle()
+            val shifts by repo.shifts.collectAsState()
+            val settings by repo.settings.collectAsState()
             val month = remember { YearMonth.now() }
             val additions = remember(shifts, month) { repo.additionsFor(month) }
             val animationsOff = remember {
