@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swipe to add — 5 variants</title>
+<style>
+  :root{
+    --cream:#F6F1E7; --paper:#FFFAF0; --sand:#E8DFCC;
+    --ink:#22252A; --muted:#565A50; --dim:#6B6F63;
+    --sage:#6B7F5E; --sage-dk:#4F6044; --terra:#C4643F; --terra-ink:#A9502C;
+    --settle:240ms; --ease-settle:cubic-bezier(.34,1.56,.64,1);
+    --press:90ms; --ease-press:cubic-bezier(.2,.8,.2,1);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink)}
+  h2{font-size:22px;margin:0 0 4px;letter-spacing:-.02em}
+  .lede{font-size:13px;color:var(--muted);margin:0 0 16px;max-width:660px;line-height:1.5}
+  .toolbar{display:flex;gap:12px;align-items:center;margin-bottom:18px}
+  .switch{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;
+          border:2px solid var(--ink);border-radius:2px;padding:8px 12px;background:var(--paper)}
+  .switch input{accent-color:var(--terra-ink);width:18px;height:18px}
+  .hint{font-size:12px;color:var(--muted)}
+
+  .phone{width:390px;padding:18px 20px 22px;background:
+    radial-gradient(rgba(34,37,42,.075) 1px,transparent 1.2px) 0 0/22px 22px,var(--cream);
+    border:2px solid var(--ink);border-radius:6px}
+  .card{background:var(--paper);border:2px solid var(--ink);border-radius:3px;padding:14px 16px;
+        box-shadow:10px 10px 0 var(--ink);margin-bottom:18px}
+  .eyebrow{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:0 0 6px}
+  .money{font-size:32px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
+  .meta{font-size:12.5px;color:var(--muted)}
+
+  .grid{display:flex;flex-wrap:wrap;gap:28px;margin-top:26px}
+  .variant{width:330px}
+  .variant h3{font-size:14px;margin:0 0 4px;font-weight:900}
+  .variant p{font-size:12.5px;color:var(--muted);margin:0 0 12px;line-height:1.45;min-height:34px}
+  .tag{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
+       background:var(--sand);border:2px solid var(--ink);border-radius:2px;padding:2px 6px;margin-bottom:8px}
+
+  /* shared track skeleton */
+  .track{position:relative;height:62px;touch-action:none;user-select:none;-webkit-user-select:none}
+  .slab{position:absolute;inset:0;translate:5px 5px;background:var(--ink);border-radius:3px}
+  .surface{position:absolute;inset:0;overflow:hidden;background:var(--paper);
+           border:2px solid var(--ink);border-radius:3px;cursor:grab}
+  .surface.grabbing{cursor:grabbing}
+  .label{position:absolute;left:64px;right:14px;top:50%;translate:0 -50%;font-size:15px;font-weight:800;
+         color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+
+  /* V1 — pill slide */
+  .v1 .knob{position:absolute;left:2px;top:2px;width:54px;height:54px;background:var(--terra-ink);
+            border:2px solid var(--ink);border-radius:3px;display:grid;place-items:center;color:var(--paper);
+            font:900 24px/1 system-ui;translate:var(--x,0px) 0;transition:translate var(--settle) var(--ease-settle)}
+  .v1 .trail{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--sand)}
+  .v1.drag .knob{transition:none}
+  .v1.ready .knob{background:var(--sage-dk)}
+  .v1.ready .label{color:var(--sage-dk)}
+
+  /* V2 — fill sweep, no knob */
+  .v2 .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--terra-ink)}
+  .v2 .label{color:var(--muted)}
+  .v2 .label-ink{position:absolute;left:64px;right:14px;top:50%;translate:0 -50%;font-size:15px;font-weight:800;
+                 color:var(--paper);white-space:nowrap;overflow:hidden;clip-path:inset(0 100% 0 0);pointer-events:none}
+  .v2 .arrow{position:absolute;right:14px;top:50%;translate:0 -50%;font:900 20px/1 system-ui;color:var(--muted)}
+
+  /* V3 — tear tab */
+  .v3 .tear{position:absolute;left:0;top:0;bottom:0;width:96px;background:var(--sand);
+            border-right:2px dashed var(--ink);display:grid;place-items:center;
+            font:900 13px/1.1 system-ui;color:var(--ink);text-align:center;
+            translate:var(--x,0px) 0;transition:translate var(--settle) var(--ease-settle)}
+  .v3.drag .tear{transition:none}
+  .v3 .stamp{position:absolute;right:18px;top:50%;translate:0 -50%;font:900 22px/1 system-ui;
+             color:var(--sage-dk);opacity:0;transition:opacity var(--press) linear}
+  .v3.ready .stamp{opacity:1}
+
+  /* V4 — rubber-band arrow */
+  .v4 .knob{position:absolute;left:2px;top:2px;width:54px;height:54px;background:var(--terra-ink);
+            border:2px solid var(--ink);border-radius:3px;display:grid;place-items:center;
+            translate:var(--x,0px) 0;transition:translate var(--settle) var(--ease-settle)}
+  .v4.drag .knob{transition:none}
+  .v4 .arrow{color:var(--paper);font:900 24px/1 system-ui;translate:0 0;scale:var(--s,1) 1;transition:scale var(--press) var(--ease-press)}
+  .v4 .trail{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--sand)}
+
+  /* V5 — whole row swipe (iOS mail style) */
+  .row{position:relative;height:74px;overflow:hidden;border:2px solid var(--ink);border-radius:3px;
+       background:var(--paper);touch-action:none;user-select:none}
+  .row .action{position:absolute;inset:0;background:var(--terra-ink);color:var(--paper);
+               display:flex;align-items:center;padding-left:22px;font:900 15px/1 system-ui;gap:8px}
+  .row .face{position:absolute;inset:0;background:var(--paper);display:flex;align-items:center;gap:12px;
+             padding:0 16px;translate:var(--x,0px) 0;transition:translate var(--settle) var(--ease-settle)}
+  .row.drag .face{transition:none}
+  .row .date{font-weight:900;font-size:16px}
+  .row .sub{font-size:12.5px;color:var(--muted)}
+
+  .status{font-size:12px;color:var(--sage-dk);font-weight:700;margin-top:10px;min-height:16px}
+  body.reduce *{transition-duration:0ms !important;animation-duration:0ms !important}
+</style>
+</head>
+<body>
+<h2>Swipe to add — 5 вариантов</h2>
+<p class="lede">Жест один: тянешь вправо и отпускаешь. Меняется оболочка и то, как она отвечает.
+Порог у всех — 85 %, раньше отпустишь — пружиной вернётся. Цвета, рамки и тень те же, что в приложении.</p>
+
+<div class="toolbar">
+  <label class="switch"><input type="checkbox" id="reduce"> без анимации</label>
+  <span class="hint">reduced-motion — жест остаётся, анимация выключается.</span>
+</div>
+
+<div class="phone">
+  <p class="eyebrow">Dodaj zmianę</p>
+  <div class="card" style="padding:12px 16px">
+    <div class="meta">Poniedziałek, 1 grudnia · brak wpisu</div>
+  </div>
+
+  <div class="track v1" id="hero">
+    <div class="slab"></div>
+    <div class="surface">
+      <div class="trail"></div>
+      <div class="label">Przesuń, aby dodać zmianę</div>
+      <div class="knob">»</div>
+    </div>
+  </div>
+  <p class="status" data-status></p>
+  <p class="meta" style="margin-top:6px">← то, что предлагаю поставить в приложение (V1 + haptic на пороге).</p>
+</div>
+
+<div class="grid">
+  <div class="variant">
+    <span class="tag">V1 · ползунок</span>
+    <h3>Квадратная пилюля</h3>
+    <p>Пилюля едет по бумажному треку, за ней тянется песочный след; на 85 % становится зелёной — «можно отпускать».</p>
+    <div class="track v1">
+      <div class="slab"></div>
+      <div class="surface"><div class="trail"></div><div class="label">Przesuń, aby dodać zmianę</div><div class="knob">»</div></div>
+    </div>
+    <p class="status" data-status></p>
+  </div>
+
+  <div class="variant">
+    <span class="tag">V2 · заливка</span>
+    <h3>Без пилюли — заливка</h3>
+    <p>Тянешь в любом месте полосы: терракота заливает её слева, подпись меняет цвет на бумажный, справа остаётся «→».</p>
+    <div class="track v2">
+      <div class="slab"></div>
+      <div class="surface"><div class="fill"></div><div class="label">Przesuń w prawo</div><div class="label-ink">Dodaj zmianę</div><div class="arrow">→</div></div>
+    </div>
+    <p class="status" data-status></p>
+  </div>
+
+  <div class="variant">
+    <span class="tag">V3 · отрывной ярлык</span>
+    <h3>Ярлык с перфорацией</h3>
+    <p>Слева отрывной корешок с пунктиром; тянешь — он отрывается, справа появляется штамп «✓».</p>
+    <div class="track v3">
+      <div class="slab"></div>
+      <div class="surface"><div class="label" style="left:112px">Przesuń, aby dodać</div><div class="stamp">✓</div><div class="tear">ODERWIJ<br>i dodaj</div></div>
+    </div>
+    <p class="status" data-status></p>
+  </div>
+
+  <div class="variant">
+    <span class="tag">V4 · резинка</span>
+    <h3>Стрелка-резинка</h3>
+    <p>Пилюля едет, а стрелка внутри растягивается по мере натяжения и «щёлкает» на пороге.</p>
+    <div class="track v4">
+      <div class="slab"></div>
+      <div class="surface"><div class="trail"></div><div class="label">Przesuń, aby dodać zmianę</div><div class="knob"><span class="arrow">»</span></div></div>
+    </div>
+    <p class="status" data-status></p>
+  </div>
+
+  <div class="variant">
+    <span class="tag">V5 · свайп строки</span>
+    <h3>Свайп дня</h3>
+    <p>Не отдельный контрол: свайпаешь строку дня в списке — из-под неё выезжает терракотовое «Dodaj».</p>
+    <div class="row">
+      <div class="action">+ Dodaj zmianę</div>
+      <div class="face"><div><div class="date">Poniedziałek, 1.12</div><div class="sub">brak wpisu · 0 h</div></div></div>
+    </div>
+    <p class="status" data-status></p>
+  </div>
+</div>
+
+<script>
+  const MAX_TRAVEL = () => 0; // replaced per element
+
+  function wire(root, opts) {
+    const surface = root.querySelector('.surface, .face');
+    const knob = root.querySelector('.knob');
+    const trail = root.querySelector('.trail');
+    const fill = root.querySelector('.fill');
+    const tear = root.querySelector('.tear');
+    const arrow = root.querySelector('.arrow');
+    const status = root.parentElement.querySelector('[data-status]') ||
+                   root.closest('.phone')?.querySelector('[data-status]');
+    let x = 0, dragging = false, max = 0;
+
+    const measure = () => {
+      const w = surface.clientWidth;
+      max = Math.max(0, w - (knob ? knob.offsetWidth + 4 : 0));
+    };
+    measure();
+    addEventListener('resize', measure);
+
+    const paint = () => {
+      const p = max > 0 ? Math.min(1, x / max) : 0;
+      root.style.setProperty('--x', x + 'px');
+      if (trail) trail.style.width = (x + (knob ? knob.offsetWidth : 0)) + 'px';
+      if (fill) fill.style.width = (p * 100) + '%';
+      if (tear) root.style.setProperty('--x', x + 'px');
+      if (arrow && opts.stretch) arrow.style.setProperty('--s', (1 + p * 0.9).toFixed(3));
+      root.classList.toggle('ready', p >= 0.85);
+    };
+
+    const reset = () => {
+      x = 0; root.classList.remove('drag'); paint();
+    };
+
+    const commit = () => {
+      root.classList.remove('drag');
+      x = max; paint();
+      if (status) status.textContent = '✓ Dodano — открылся бы экран смены';
+      setTimeout(() => { reset(); if (status) status.textContent = ''; }, 900);
+    };
+
+    surface.addEventListener('pointerdown', e => {
+      dragging = true; root.classList.add('drag'); surface.classList.add('grabbing');
+      surface.setPointerCapture(e.pointerId);
+    });
+    surface.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      x = Math.max(0, Math.min(max, x + e.movementX));
+      paint();
+    });
+    const end = () => {
+      if (!dragging) return;
+      dragging = false;
+      surface.classList.remove('grabbing');
+      if (max > 0 && x >= max * 0.85) commit();
+      else { root.classList.remove('drag'); x = 0; paint(); }
+    };
+    surface.addEventListener('pointerup', end);
+    surface.addEventListener('pointercancel', () => { dragging = false; reset(); });
+    paint();
+  }
+
+  document.querySelectorAll('.track.v1, .track.v2, .track.v3, .track.v4').forEach(el => {
+    wire(el, { stretch: el.classList.contains('v4') });
+  });
+  document.querySelectorAll('.row').forEach(el => wire(el, {}));
+
+  document.getElementById('reduce').addEventListener('change', e =>
+    document.body.classList.toggle('reduce', e.target.checked));
+</script>
+</body>
+</html>

@@ -171,6 +171,37 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit) {
             Text(stringResource(R.string.set_reduce_helper), style = MetaStyle, color = muted)
         }
 
+        SectionCard(eyebrow = stringResource(R.string.set_sec_lang)) {
+            val langs = listOf(
+                "system" to stringResource(R.string.set_lang_auto),
+                "pl" to "Polski",
+                "en" to "English",
+                "uk" to "Українська",
+                "ru" to "Русский",
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                langs.take(3).forEach { (tag, label) ->
+                    PaperChip(
+                        text = label,
+                        selected = settings.appLanguage == tag,
+                        onClick = { onChange(settings.copy(appLanguage = tag)) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                langs.drop(3).forEach { (tag, label) ->
+                    PaperChip(
+                        text = label,
+                        selected = settings.appLanguage == tag,
+                        onClick = { onChange(settings.copy(appLanguage = tag)) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.set_lang_helper), style = MetaStyle, color = muted)
+        }
+
         Spacer(Modifier.height(8.dp))
     }
 }

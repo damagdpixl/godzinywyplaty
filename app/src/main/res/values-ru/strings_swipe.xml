@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="swipe_today">Сегодня, %1$s</string>
+    <string name="swipe_tomorrow">Завтра, %1$s</string>
+    <string name="swipe_add_label">Добавить смену</string>
+    <string name="swipe_no_entry">нет записи · свайпните вправо</string>
+
+    <string name="set_sec_lang">Язык приложения</string>
+    <string name="set_lang_auto">Авто</string>
+    <string name="set_lang_helper">«Авто» — язык телефона. Смена применяется сразу, без перезапуска.</string>
+</resources>

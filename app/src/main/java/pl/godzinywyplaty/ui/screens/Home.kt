@@ -24,8 +24,9 @@ import pl.godzinywyplaty.core.MonthResult
 import pl.godzinywyplaty.core.Money
 import pl.godzinywyplaty.core.Shift
 import pl.godzinywyplaty.ui.components.EmptyState
-import pl.godzinywyplaty.ui.components.PaperButton
 import pl.godzinywyplaty.ui.components.Pill
+import pl.godzinywyplaty.ui.components.SwipeToAddRow
+import java.time.LocalDate
 
 @Composable
 fun HomeScreen(
@@ -33,7 +34,8 @@ fun HomeScreen(
     monthLabel: String,
     nextShift: Shift?,
     shiftCount: Int,
-    onAddShift: () -> Unit,
+    shifts: List<Shift>,
+    onAddShift: (LocalDate) -> Unit,
     onOpenMonth: () -> Unit,
 ) {
     Column(
@@ -124,11 +126,30 @@ fun HomeScreen(
             )
         }
 
-        PaperButton(
-            text = stringResource(R.string.home_add),
-            onClick = onAddShift,
-            modifier = Modifier.fillMaxWidth(),
+        Eyebrow(stringResource(R.string.home_add))
+        val today = LocalDate.now()
+        val tomorrow = today.plusDays(1)
+        SwipeToAddRow(
+            title = stringResource(R.string.swipe_today, "%02d.%02d".format(today.dayOfMonth, today.monthValue)),
+            subtitle = daySubtitle(shifts.filter { it.date == today }),
+            actionLabel = stringResource(R.string.swipe_add_label),
+            onAdd = { onAddShift(today) },
+        )
+        SwipeToAddRow(
+            title = stringResource(R.string.swipe_tomorrow, "%02d.%02d".format(tomorrow.dayOfMonth, tomorrow.monthValue)),
+            subtitle = daySubtitle(shifts.filter { it.date == tomorrow }),
+            actionLabel = stringResource(R.string.swipe_add_label),
+            onAdd = { onAddShift(tomorrow) },
         )
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun daySubtitle(dayShifts: List<Shift>): String {
+    val worked = dayShifts.filter { !it.planned }
+    if (worked.isEmpty()) return stringResource(R.string.swipe_no_entry)
+    return worked.joinToString(" · ") {
+        "${formatTime(it.startMin)}–${formatTime(it.endMin)} · ${hoursLabel(shiftMinutes(it))}"
     }
 }

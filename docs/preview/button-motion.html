@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dodaj zmianę — motion variants</title>
+<style>
+  :root{
+    --cream:#F6F1E7; --paper:#FFFAF0; --sand:#E8DFCC;
+    --ink:#22252A; --muted:#565A50; --dim:#6B6F63;
+    --sage-dk:#4F6044; --terra:#C4643F; --terra-ink:#A9502C;
+    --press:90ms; --settle:180ms;
+    --ease-press:cubic-bezier(.2,.8,.2,1);
+    --ease-settle:cubic-bezier(.34,1.56,.64,1);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink)}
+  h2{font-size:22px;margin:0 0 4px;letter-spacing:-.02em}
+  .lede{font-size:13px;color:var(--muted);margin:0 0 18px;max-width:640px;line-height:1.5}
+
+  /* ---------- the button, one visual language ---------- */
+  .btn-wrap{position:relative;display:inline-block;padding:0 5px 5px 0}
+  .btn-wrap::before{content:"";position:absolute;inset:0;translate:5px 5px;background:var(--ink);border-radius:3px}
+  .btn{
+    position:relative;display:flex;align-items:center;justify-content:center;gap:10px;
+    min-height:50px;padding:0 22px;width:100%;
+    background:var(--terra-ink);color:var(--paper);
+    border:2px solid var(--ink);border-radius:3px;
+    font:900 16px/1 system-ui,sans-serif;letter-spacing:-.01em;
+    cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
+    translate:0 0;scale:1;rotate:0deg;
+    transition:translate var(--settle) var(--ease-settle),
+               scale var(--settle) var(--ease-settle),
+               rotate var(--settle) var(--ease-settle);
+  }
+  .btn:active,.btn.is-press{
+    transition-duration:var(--press);
+    transition-timing-function:var(--ease-press);
+  }
+  .btn .ico{display:inline-grid;place-items:center;width:22px;height:22px;position:relative;overflow:hidden}
+  .btn .ico span{position:absolute;inset:0;display:grid;place-items:center;transition:translate var(--press) var(--ease-press),opacity var(--press) var(--ease-press)}
+  .btn .ico .tick{translate:0 18px;opacity:0}
+
+  /* P1 — press into the shadow, spring back */
+  .v1 .btn:active,.v1 .btn.is-press{translate:3px 3px;scale:.985}
+
+  /* P2 — counter-tilt slap */
+  .v2 .btn:active,.v2 .btn.is-press{rotate:-1.8deg;translate:2px 3px}
+
+  /* P3 — double-print inset rule */
+  .v3 .btn{box-shadow:inset 0 0 0 1px rgba(255,250,240,.18)}
+  .v3 .btn:active,.v3 .btn.is-press{translate:2px 2px;box-shadow:inset 0 0 0 1px rgba(255,250,240,.18),inset 0 2px 0 rgba(34,37,42,.35)}
+
+  /* P4 — glyph slip (+ -> ✓), label stays */
+  .v4 .btn:active .plus,.v4 .btn.is-press .plus{translate:0 -18px;opacity:0}
+  .v4 .btn:active .tick,.v4 .btn.is-press .tick{translate:0 0;opacity:1}
+  .v4 .btn:active,.v4 .btn.is-press{translate:2px 2px}
+
+  /* P5 — ink gives squash + label nudge */
+  .v5 .btn:active,.v5 .btn.is-press{scale:.97;translate:1px 2px}
+  .v5 .btn .label{transition:letter-spacing var(--press) var(--ease-press)}
+  .v5 .btn:active .label,.v5 .btn.is-press .label{letter-spacing:.02em}
+
+  /* combined — the proposal */
+  .vx .btn{transition-duration:var(--press);transition-timing-function:var(--ease-press)}
+  .vx .btn:active,.vx .btn.is-press{translate:3px 3px;scale:.985}
+  .vx .btn:active .plus,.vx .btn.is-press .plus{translate:0 -18px;opacity:0}
+  .vx .btn:active .tick,.vx .btn.is-press .tick{translate:0 0;opacity:1}
+
+  /* ---------- layout ---------- */
+  .phone{width:390px;padding:18px 20px 22px;background:
+    radial-gradient(rgba(34,37,42,.075) 1px,transparent 1.2px) 0 0/22px 22px,var(--cream);
+    border:2px solid var(--ink);border-radius:6px}
+  .card{background:var(--paper);border:2px solid var(--ink);border-radius:3px;padding:14px 16px;
+        box-shadow:10px 10px 0 var(--ink);margin-bottom:18px}
+  .eyebrow{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:0 0 6px}
+  .money{font-size:34px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
+  .meta{font-size:12.5px;color:var(--muted)}
+  .stats{display:flex;gap:18px}
+  .stat b{display:block;font-size:20px;font-weight:900;margin-top:2px}
+
+  .grid{display:flex;flex-wrap:wrap;gap:26px;margin-top:26px}
+  .variant{width:320px}
+  .variant h3{font-size:14px;margin:0 0 4px;font-weight:900}
+  .variant p{font-size:12.5px;color:var(--muted);margin:0 0 14px;line-height:1.45;min-height:36px}
+  .variant .btn-wrap{width:100%}
+  .tag{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
+       background:var(--sand);border:2px solid var(--ink);border-radius:2px;padding:2px 6px;margin-bottom:8px}
+
+  .toolbar{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+  .switch{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;
+          border:2px solid var(--ink);border-radius:2px;padding:8px 12px;background:var(--paper)}
+  .switch input{accent-color:var(--terra-ink);width:18px;height:18px}
+  .hint{font-size:12px;color:var(--muted)}
+
+  body.reduce *{transition-duration:0ms !important;animation-duration:0ms !important}
+</style>
+</head>
+<body>
+<h2>Dodaj zmianę — 5 жестов на одной и той же кнопке</h2>
+<p class="lede">Цвет, рамка, тень и шрифт не меняются — только жест. Всё на transform/scale/rotate,
+90 мс на нажатие и 180 мс на отпускание. Тень — отдельная плита, она никогда не анимируется.
+Тыкай кнопки; галочка «без анимации» показывает reduced-motion.</p>
+
+<div class="toolbar">
+  <label class="switch"><input type="checkbox" id="reduce"> без анимации (reduced motion)</label>
+  <span class="hint">В приложении это делает системную настройку и переключатель в Ustawienia.</span>
+</div>
+
+<div class="phone">
+  <p class="eyebrow">This month</p>
+  <div class="card">
+    <div style="font-weight:900;font-size:24px;letter-spacing:-.02em">Do wypłaty w listopadzie</div>
+    <div class="money">≈ 3 941,80 zł</div>
+    <div class="meta">szacunkowo · brutto 5 024,00 zł</div>
+  </div>
+  <div class="card" style="padding:12px 16px">
+    <div class="stats">
+      <div class="stat"><span class="eyebrow">Godziny</span><b>80 h</b></div>
+      <div class="stat"><span class="eyebrow">Nocne</span><b>24 h</b></div>
+      <div class="stat"><span class="eyebrow">Nadgodziny</span><b>2 h</b></div>
+    </div>
+  </div>
+
+  <div class="btn-wrap vx">
+    <button class="btn" data-variant="combined">
+      <span class="ico"><span class="plus">+</span><span class="tick">✓</span></span>
+      <span class="label">Dodaj zmianę</span>
+    </button>
+  </div>
+  <p class="meta" style="margin-top:12px">← предложение: P1 + P4 вместе. Нажми.</p>
+</div>
+
+<div class="grid">
+  <div class="variant v1">
+    <span class="tag">P1 · базовый</span>
+    <h3>Утопает в тени и пружинит</h3>
+    <p>Плита уходит на 3 px в свою тень и возвращается с лёгким перелётом. Физика бумажного стикера.</p>
+    <div class="btn-wrap"><button class="btn"><span class="label">Dodaj zmianę</span></button></div>
+  </div>
+
+  <div class="variant v2">
+    <span class="tag">P2 · наклон</span>
+    <h3>Контр-наклон</h3>
+    <p>На нажатии кнопка поворачивается на −1,8° — будто палец приглаживает стикер. Возвращается сама.</p>
+    <div class="btn-wrap"><button class="btn"><span class="label">Dodaj zmianę</span></button></div>
+  </div>
+
+  <div class="variant v3">
+    <span class="tag">P3 · тиснение</span>
+    <h3>Внутренняя линейка</h3>
+    <p>Тонкая светлая линия внутри «вдавливается» на 1 px — эффект двойной печати, без движения всей кнопки.</p>
+    <div class="btn-wrap"><button class="btn"><span class="label">Dodaj zmianę</span></button></div>
+  </div>
+
+  <div class="variant v4">
+    <span class="tag">P4 · глиф</span>
+    <h3>Плюс становится галочкой</h3>
+    <p>Символ уезжает вверх, на его место приходит ✓; текст стоит на месте. Смысл жеста без чтения.</p>
+    <div class="btn-wrap"><button class="btn"><span class="ico"><span class="plus">+</span><span class="tick">✓</span></span><span class="label">Dodaj zmianę</span></button></div>
+  </div>
+
+  <div class="variant v5">
+    <span class="tag">P5 · сжатие</span>
+    <h3>Бумага прогибается</h3>
+    <p>Кнопка сжимается на 3 % и текст на миг расходится по буквам — ощущается, но не бросается в глаза.</p>
+    <div class="btn-wrap"><button class="btn"><span class="label">Dodaj zmianę</span></button></div>
+  </div>
+</div>
+
+<script>
+  // press class for touch devices, so the gesture is visible on tap as well as on mouse
+  document.querySelectorAll('.btn').forEach(b => {
+    b.addEventListener('pointerdown', () => b.classList.add('is-press'));
+    ['pointerup','pointercancel','pointerleave'].forEach(e =>
+      b.addEventListener(e, () => setTimeout(() => b.classList.remove('is-press'), 60)));
+    b.addEventListener('click', () => {
+      const w = b.closest('.btn-wrap');
+      w.animate([{transform:'translate(0,0)'},{transform:'translate(0,-2px)'},{transform:'translate(0,0)'}], {duration:180, easing:'cubic-bezier(.34,1.56,.64,1)'});
+    });
+  });
+
+  document.getElementById('reduce').addEventListener('change', e => {
+    document.body.classList.toggle('reduce', e.target.checked);
+  });
+</script>
+</body>
+</html>

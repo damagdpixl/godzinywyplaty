@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="swipe_today">Today, %1$s</string>
+    <string name="swipe_tomorrow">Tomorrow, %1$s</string>
+    <string name="swipe_add_label">Add shift</string>
+    <string name="swipe_no_entry">no entry · swipe right</string>
+
+    <string name="set_sec_lang">App language</string>
+    <string name="set_lang_auto">Auto</string>
+    <string name="set_lang_helper">Auto follows the phone language. The change applies immediately, no restart.</string>
+</resources>

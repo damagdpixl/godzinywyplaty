@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="swipe_today">Сьогодні, %1$s</string>
+    <string name="swipe_tomorrow">Завтра, %1$s</string>
+    <string name="swipe_add_label">Додати зміну</string>
+    <string name="swipe_no_entry">немає запису · свайпніть праворуч</string>
+
+    <string name="set_sec_lang">Мова застосунку</string>
+    <string name="set_lang_auto">Авто</string>
+    <string name="set_lang_helper">«Авто» означає мову телефона. Зміна діє одразу, без перезапуску.</string>
+</resources>

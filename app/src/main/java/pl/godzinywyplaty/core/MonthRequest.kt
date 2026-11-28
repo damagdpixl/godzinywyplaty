@@ -49,6 +49,8 @@ data class Settings(
     val multisport: String = "106.73",
     val holidays: Set<LocalDate> = emptySet(),
     val reduceMotion: Boolean = false,
+    /** "system" | "pl" | "en" | "uk" | "ru" — per-app locale, applied through LocaleManager. */
+    val appLanguage: String = "system",
 )
 
 /** Builds the JSON that crosses into Rust. All date math happens here, never in Rust. */

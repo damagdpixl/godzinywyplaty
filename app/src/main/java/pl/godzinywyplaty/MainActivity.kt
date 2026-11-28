@@ -21,6 +21,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val repo = Repo(applicationContext)
+        AppLocale.apply(this, repo.settings.value.appLanguage)
         Reminder.ensureScheduled(this)
 
         setContent {
@@ -42,7 +43,10 @@ class MainActivity : ComponentActivity() {
                             additions = additions,
                             onAddShift = repo::saveShift,
                             onSaveAdditions = { repo.saveAdditions(month, it) },
-                            onSaveSettings = repo::saveSettings,
+                            onSaveSettings = { s ->
+                                repo.saveSettings(s)
+                                AppLocale.apply(this@MainActivity, s.appLanguage)
+                            },
                             onDeleteShift = repo::deleteShift,
                         )
                     }

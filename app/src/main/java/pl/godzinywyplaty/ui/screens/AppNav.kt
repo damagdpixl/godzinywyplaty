@@ -121,7 +121,8 @@ fun AppNav(
                         monthLabel = locative,
                         nextShift = nextShift,
                         shiftCount = shiftCount,
-                        onAddShift = { openAdd(null, today, Route.Home) },
+                        shifts = shifts,
+                        onAddShift = { date -> openAdd(null, date, Route.Home) },
                         onOpenMonth = { route = Route.Month },
                     )
 
