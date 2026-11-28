@@ -56,7 +56,9 @@ dist/SHA256SUMS
 
 ```bash
 sha256sum -c SHA256SUMS
-unzip -l godzinywyplaty-<version>.apk | grep libgodziny_core   # the .so inside must match dist
+# the packaged .so is re-packed by AGP (8 bytes differ) — check symbols, not the hash:
+unzip -p godzinywyplaty-<version>.apk lib/arm64-v8a/libgodziny_core.so > /tmp/core.so
+llvm-nm -D --defined-only /tmp/core.so | grep Java_pl_godzinywyplaty_NativeCalc
 ```
 
 The homelab does **not** rebuild anything: no cargo, no Gradle, no SDK. If the core changes, rebuild
