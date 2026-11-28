@@ -53,7 +53,7 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit) {
             Text(stringResource(R.string.set_min_rate_helper), style = MetaStyle, color = muted)
         }
 
-        SectionCard(eyebrow = stringResource(R.string.set_sec_night), tilt = 0.8f) {
+        SectionCard(eyebrow = stringResource(R.string.set_sec_night), ) {
             Eyebrow(stringResource(R.string.set_night_base))
             Spacer(Modifier.height(8.dp))
             val bases = stringArrayResource(R.array.set_night_base_options)
@@ -113,7 +113,7 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit) {
             )
         }
 
-        SectionCard(eyebrow = stringResource(R.string.set_sec_weekend), tilt = 0.8f) {
+        SectionCard(eyebrow = stringResource(R.string.set_sec_weekend), ) {
             MoneyField(
                 label = stringResource(R.string.set_saturday),
                 initial = settings.saturdayFlat,
@@ -141,7 +141,7 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit) {
             Text(stringResource(R.string.set_break_helper), style = MetaStyle, color = muted)
         }
 
-        SectionCard(eyebrow = stringResource(R.string.set_sec_deductions), tilt = 0.8f) {
+        SectionCard(eyebrow = stringResource(R.string.set_sec_deductions), ) {
             PercentField(
                 label = stringResource(R.string.set_ppk),
                 initial = settings.ppkPercent,

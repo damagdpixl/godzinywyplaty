@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-# Builds everything on this Windows host. Rust is cross-compiled HERE; the homelab only receives
-# the artifacts in dist/ and never needs a Rust toolchain.
+# Builds the Rust core and the signed release APK, then writes dist/ with checksums.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-export PATH="/c/Users/Admin/.cargo/bin:$PATH"          # rustup proxies must precede standalone Rust
-JAVA_HOME="${JAVA_HOME:-C:\\Users\\Admin\\AppData\\Local\\Android\\jdk17}"
-GRADLE="${GRADLE:-/d/tools/gradle-8.7/bin/gradle}"
+: "${JAVA_HOME:?set JAVA_HOME to a JDK 17}"
+GRADLE="${GRADLE:-gradle}"
 VERSION="$(grep -o 'versionName "[^"]*"' "$ROOT/app/build.gradle" | head -1 | cut -d'"' -f2)"
 
 echo "== Rust core (arm64 for the phone, x86_64 for the emulator) =="
@@ -29,6 +27,5 @@ cp app/src/main/jniLibs/arm64-v8a/libgodziny_core.so "dist/libgodziny_core-arm64
 ( cd dist && sha256sum "godzinywyplaty-$VERSION.apk" "libgodziny_core-arm64-$VERSION.so" > SHA256SUMS )
 
 echo
-echo "Artifacts (send these to the homelab, nothing else is needed):"
 ls -la "$ROOT/dist"
 cat "$ROOT/dist/SHA256SUMS"

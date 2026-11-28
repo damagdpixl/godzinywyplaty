@@ -1,76 +1,74 @@
-# Build & handoff to the homelab
+# Build
 
-The rule for this project: **Rust is compiled only on the Windows workstation.** The homelab never
-installs rustup, the Android NDK or Gradle; it receives finished artifacts from `dist/`.
+Requirements:
 
-## 1. On this workstation
-
-```bash
-bash scripts/build_all.sh
-```
-
-It does, in order:
-
-1. `cargo test` — the payroll fixture must stay green (24 tests).
-2. `cargo build --release --target aarch64-linux-android` → `libgodziny_core.so` for the phone.
-3. `cargo build --release --target x86_64-linux-android` → the same core for the emulator.
-4. copies both `.so` into `app/src/main/jniLibs/<abi>/`.
-5. `gradle assembleRelease` (R8 on, signed with `keystore.properties`).
-6. writes `dist/` with the APK, the arm64 `.so` and `SHA256SUMS`.
-
-### Toolchain facts (verified on this host)
-
-| item | value |
+| tool | version |
 |---|---|
-| JDK | `C:\Users\Admin\AppData\Local\Android\jdk17` (17.0.20.1) |
-| Gradle | `D:/tools/gradle-8.7/bin/gradle` |
-| Android SDK | `C:\Users\Admin\AppData\Local\Android\Sdk` (platform 34, build-tools 34.0.0) |
-| NDK | `26.3.11579264` (must equal `ndkVersion` in `app/build.gradle`) |
-| Rust targets | `aarch64-linux-android`, `x86_64-linux-android` |
+| JDK | 17 |
+| Gradle | 8.7 |
+| Android SDK | platform 34, build-tools 34.0.0 |
+| NDK | 26.3.11579264 (must equal `ndkVersion` in `app/build.gradle`) |
+| Rust | stable + `rustup target add aarch64-linux-android` (and `x86_64-linux-android` for the emulator) |
 
-Two Rust installations exist on this machine. `C:\Program Files\Rust stable MSVC 1.99` sits first in
-`PATH` and has **no** android std; the rustup toolchains have it. Always prefix `~/.cargo/bin`:
+## 1. Rust core → native libraries
 
 ```bash
-export PATH="/c/Users/Admin/.cargo/bin:$PATH"
+cd core
+cargo test
+cargo build --release --target aarch64-linux-android
+cargo build --release --target x86_64-linux-android          # emulator only
+cp target/aarch64-linux-android/release/libgodziny_core.so ../app/src/main/jniLibs/arm64-v8a/
+cp target/x86_64-linux-android/release/libgodziny_core.so  ../app/src/main/jniLibs/x86_64/
 ```
 
-Symptom if you forget: `error[E0463]: can't find crate for core`. After switching host toolchains
-run `cargo clean` once, otherwise proc-macro artifacts built for the other host cause `E0461`.
+`core/.cargo/config.toml` points the linker at the NDK's clang and adds
+`-Wl,-z,max-page-size=16384`, so the `.so` is 16 KB-page compatible (Android 15+).
 
-### Signing
+> **Two Rust installations?** If a standalone Rust is earlier in `PATH` than the rustup proxies,
+> android-target builds fail with `can't find crate for 'core'`. Put `~/.cargo/bin` first, and run
+> `cargo clean` once after switching host toolchains (stale proc-macro artifacts otherwise cause
+> `E0461`).
 
-`keystore.properties` (git-ignored) holds `storeFile/storePassword/keyAlias/keyPassword`.
-The release keystore lives in `keystore/release.jks` and must be backed up — losing it means
-`INSTALL_FAILED_UPDATE_INCOMPATIBLE` for every future update.
+## 2. APK
 
-## 2. What travels to the homelab
+```bash
+JAVA_HOME=/path/to/jdk17 gradle assembleRelease
+```
+
+- Debug: `gradle assembleDebug` — every ABI found in `jniLibs/`.
+- Release: R8 with `app/proguard-rules.pro` keeping the JNI symbols, `arm64-v8a` only by default.
+  Pass `-PallAbis` to keep every ABI (needed to run the R8 build on an x86_64 emulator).
+
+## 3. Signing
+
+Create `keystore.properties` in the repo root (git-ignored):
+
+```properties
+storeFile=keystore/release.jks
+storePassword=…
+keyAlias=godziny
+keyPassword=…
+```
+
+Without it Gradle still builds, but the release APK is unsigned. Back the keystore up: losing it
+means `INSTALL_FAILED_UPDATE_INCOMPATIBLE` for every future update of the installed app.
+
+## 4. Artifacts
+
+`scripts/build_all.sh` runs the whole loop and writes:
 
 ```
-dist/godzinywyplaty-<version>.apk        # signed, arm64-v8a only, R8-shrunk
-dist/libgodziny_core-arm64-<version>.so  # the Rust core that is inside the APK
+dist/godzinywyplaty-<version>.apk
+dist/libgodziny_core-arm64-<version>.so
 dist/SHA256SUMS
 ```
 
-`scp`/`rsync` those three files. Verify on the receiving side:
+The APK is the deliverable; the `.so` next to it is the exact core that went in. AGP re-packs the
+library, so verify symbols rather than the hash:
 
 ```bash
-sha256sum -c SHA256SUMS
-# the packaged .so is re-packed by AGP (8 bytes differ) — check symbols, not the hash:
-unzip -p godzinywyplaty-<version>.apk lib/arm64-v8a/libgodziny_core.so > /tmp/core.so
-llvm-nm -D --defined-only /tmp/core.so | grep Java_pl_godzinywyplaty_NativeCalc
-```
-
-The homelab does **not** rebuild anything: no cargo, no Gradle, no SDK. If the core changes, rebuild
-here and ship a new APK (the `.so` alone is only useful for audits, not for updating the app).
-
-## 3. Release checks
-
-```bash
-# signed?
 apksigner verify --print-certs dist/godzinywyplaty-<version>.apk
-# 16 KB page friendly? (needs llvm-readelf from the NDK)
-llvm-readelf -l app/src/main/jniLibs/arm64-v8a/libgodziny_core.so | grep LOAD
-# size
-ls -lh dist/*.apk
+unzip -p dist/godzinywyplaty-<version>.apk lib/arm64-v8a/libgodziny_core.so > /tmp/core.so
+llvm-nm -D --defined-only /tmp/core.so | grep Java_pl_godzinywyplaty_NativeCalc
+llvm-readelf -l /tmp/core.so | grep LOAD        # expect alignment 0x4000
 ```

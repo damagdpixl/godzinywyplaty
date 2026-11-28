@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slide to add — preview</title>
+<style>
+  :root{
+    --cream:#F6F1E7; --paper:#FFFAF0; --sand:#E8DFCC;
+    --ink:#22252A; --muted:#565A50; --dim:#6B6F63;
+    --sage:#6B7F5E; --sage-dk:#4F6044; --terra:#C4643F; --terra-ink:#A9502C;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink)}
+  .phone{
+    width:390px;padding:18px 20px 24px;background:
+      radial-gradient(rgba(34,37,42,.075) 1px,transparent 1.2px) 0 0/22px 22px,var(--cream);
+    border:2px solid var(--ink);border-radius:6px;
+  }
+  .eyebrow{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:0 0 6px}
+  .card{position:relative;background:var(--paper);border:2px solid var(--ink);border-radius:3px;
+        box-shadow:10px 10px 0 var(--ink);padding:14px 16px;margin:0 0 18px}
+  h1{font-size:26px;line-height:1.05;letter-spacing:-.03em;font-weight:900;margin:0 0 8px}
+  .money{font-size:34px;font-weight:900;letter-spacing:-.03em;margin:4px 0 2px}
+  .meta{font-size:12.5px;color:var(--muted)}
+  .stats{display:flex;gap:18px}
+  .stat b{display:block;font-size:20px;font-weight:900;margin-top:2px}
+
+  .slider{position:relative;height:60px;margin-top:6px}
+  .slider .slab{position:absolute;inset:0;transform:translate(5px,5px);background:var(--ink);border-radius:3px}
+  .track{position:absolute;inset:0;background:var(--paper);border:2px solid var(--ink);border-radius:3px;
+         overflow:hidden;touch-action:none;user-select:none}
+  .trail{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--sand)}
+  .label{position:absolute;left:56px;right:14px;top:50%;transform:translateY(-50%);
+         font-size:15px;font-weight:800;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .thumb{position:absolute;left:0;top:0;width:56px;height:56px;background:var(--terra-ink);
+         border:2px solid var(--ink);border-radius:3px;display:grid;place-items:center;
+         color:var(--paper);font-size:26px;font-weight:900;cursor:grab;transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+  .thumb.dragging{transition:none;cursor:grabbing}
+  .thumb .chev{letter-spacing:-.14em}
+
+  .variants{display:flex;gap:26px;flex-wrap:wrap;margin-top:26px}
+  .variant{width:330px}
+  .variant h3{font-size:14px;margin:0 0 8px;font-weight:900}
+  .variant p{font-size:12.5px;color:var(--muted);margin:0 0 10px;line-height:1.45}
+  .static{position:relative;height:60px;margin:10px 0 12px}
+  .static .track2{position:absolute;inset:0;background:var(--paper);border:2px solid var(--ink);border-radius:3px;overflow:hidden}
+  .static .t2{position:absolute;left:0;top:0;bottom:0;background:var(--terra-ink);border:2px solid var(--ink);border-radius:3px;display:grid;place-items:center;color:var(--paper);font-weight:900}
+</style>
+</head>
+<body>
+<div class="phone">
+  <p class="eyebrow">This month</p>
+  <div class="card">
+    <h1>Do wypłaty w listopadzie</h1>
+    <div class="money">≈ 3 941,80 zł</div>
+    <div class="meta">szacunkowo · brutto 5 024,00 zł</div>
+    <div class="meta" style="margin-top:6px">10 zmian</div>
+  </div>
+
+  <div class="card" style="padding:12px 16px">
+    <div class="stats">
+      <div class="stat"><span class="eyebrow">Godziny</span><b>80 h</b></div>
+      <div class="stat"><span class="eyebrow">Nocne</span><b>24 h</b></div>
+      <div class="stat"><span class="eyebrow">Nadgodziny</span><b>2 h</b></div>
+    </div>
+  </div>
+
+  <!-- live slider -->
+  <div class="slider" id="slider">
+    <div class="slab"></div>
+    <div class="track" id="track">
+      <div class="trail" id="trail"></div>
+      <div class="label">Przesuń, aby dodać zmianę</div>
+      <div class="thumb" id="thumb"><span class="chev">»</span></div>
+    </div>
+  </div>
+  <p class="meta" id="hint" style="margin-top:12px">Потяни оранжевую пилюлю вправо — это живой макет, не приложение.</p>
+</div>
+
+<div class="variants">
+  <div class="variant">
+    <h3>A. Пилюля 56×56 с «»</h3>
+    <p>Классика «slide to unlock»: короткая стрелка, подпись справа от пилюли. Двигается всё поле.</p>
+    <div class="static">
+      <div class="track2"><div class="t2" style="width:56px">»</div><div class="label">Przesuń, aby dodać zmianę</div></div>
+    </div>
+    <div class="static">
+      <div class="track2"><div class="t2" style="width:190px;justify-content:flex-end;padding-right:12px">»</div><div class="trail" style="width:190px"></div></div>
+    </div>
+  </div>
+  <div class="variant">
+    <h3>B. Широкая пилюля «Dodaj zmianę»</h3>
+    <p>Пилюля-кнопка 150 px с текстом и «»: понятнее с первого раза, но меньше похоже на iPhone.</p>
+    <div class="static">
+      <div class="track2"><div class="t2" style="width:150px;font-size:13px;gap:8px"><span>Dodaj zmianę</span><span>»</span></div><div class="label">Przesuń w prawo</div></div>
+    </div>
+  </div>
+  <div class="variant">
+    <h3>C. Три шеврона</h3>
+    <p>Как в старом iOS: «›››» намекают на движение, пилюля 72 px.</p>
+    <div class="static">
+      <div class="track2"><div class="t2" style="width:72px;letter-spacing:-.18em">›››</div><div class="label">Przesuń, aby dodać zmianę</div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const track = document.getElementById('track');
+  const thumb = document.getElementById('thumb');
+  const trail = document.getElementById('trail');
+  const hint = document.getElementById('hint');
+  let x = 0, dragging = false;
+
+  function maxX(){ return track.clientWidth - thumb.clientWidth - 4; }
+  function paint(){
+    thumb.style.transform = `translateX(${x}px)`;
+    trail.style.width = (x + thumb.clientWidth) + 'px';
+  }
+  thumb.addEventListener('pointerdown', e => {
+    dragging = true; thumb.classList.add('dragging'); thumb.setPointerCapture(e.pointerId);
+  });
+  thumb.addEventListener('pointermove', e => {
+    if(!dragging) return;
+    x = Math.max(0, Math.min(maxX(), x + e.movementX)); paint();
+  });
+  thumb.addEventListener('pointerup', () => {
+    dragging = false; thumb.classList.remove('dragging');
+    if (x >= maxX() * .85) {
+      hint.textContent = '✅ Сработало бы: открылся экран «Nowa zmiana».';
+      x = maxX(); paint();
+      setTimeout(() => { x = 0; paint(); }, 650);
+    } else {
+      x = 0; paint();
+    }
+  });
+  thumb.addEventListener('pointercancel', () => { dragging=false; x=0; paint(); });
+</script>
+</body>
+</html>

@@ -84,17 +84,16 @@ private fun pressProgress(interaction: MutableInteractionSource, enabled: Boolea
     return animateFloatAsState(if (pressed && enabled) 1f else 0f, spec, label = "press").value
 }
 
-/** Paper sticker card: 10 dp ink slab, 2 dp ink border, hand tilt, 2 dp press. */
+/** Paper card: 10 dp ink slab, 2 dp ink border, straight edges, 2 dp press. */
 @Composable
 fun PaperCard(
-    tilt: Float = -1.2f,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val press = pressProgress(interaction, onClick != null)
-    val rotation = if (LocalReduceMotion.current || LocalDensity.current.fontScale > 1.2f) 0f else tilt
+    val rotation = 0f
     val shape = RoundedCornerShape(Paper.radius)
     Box {
         InkSlab(Paper.shadow, shape = shape, rotation = rotation)

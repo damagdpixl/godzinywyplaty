@@ -78,7 +78,7 @@ fun AddShiftScreen(
             }
         }
 
-        SectionCard(tilt = 0f) {
+        SectionCard() {
             TapField(
                 label = stringResource(R.string.add_date),
                 value = LocalDate.parse(dateStr).format(DateFmt),

@@ -1,67 +1,77 @@
 # GodzinyWyplaty
 
-A tiny, offline Android app for shift workers paid by the hour in Poland: log a shift, see what
-actually lands on your account, and check the monthly payslip against the app's own math.
+**Polski:** [README.pl.md](README.pl.md) · **Українською:** [README.uk.md](README.uk.md)
 
-- **Paper UI** — warm cream, ink borders, hard shadows: a notebook you can tap, not a spreadsheet.
-- **Rust payroll core** — night allowance, overtime 50/100 %, Saturdays, Sundays and holidays, ZUS,
-  zdrowotna, PIT (including *ulga dla młodych*) — all integer arithmetic, tested to the grosz against
-  a real October payslip.
-- **No account, no network, no analytics.** Shift data stays in the app's private storage; a payslip
-  photo is recognised on the device and never uploaded.
+A small, private Android app for people who are paid by the hour in Poland. You write down your
+shift once, and the app tells you what should land on your account at the end of the month — nights,
+overtime, Saturdays, Sundays and holidays included.
+
+No account, no ads, no server. Everything stays on the phone.
+
+| Today | Month | Payslip check |
+|---|---|---|
+| ![Today](docs/screenshots/home.png) | ![Month](docs/screenshots/month.png) | ![Payslip](docs/screenshots/payslip.png) |
+
+## Why it exists
+
+A payslip is a wall of numbers: brutto, składki, do wypłaty, dodatki. When you work shifts, those
+numbers change every month, and it is easy to lose a few hundred złoty without noticing. This app
+turns the payslip into something you can read at a glance — and, if you want, compare with the real
+paper.
+
+## What it does
+
+- **Shift log.** Pick a start and end time (or a one-tap preset such as 6–14 or 22–06); the app
+  splits the shift at midnight and counts night hours itself.
+- **Polish pay rules.** Night bonus (20 % of the minimum rate by default), overtime 50 % for the
+  first two hours a day and 100 % after, Saturday allowance, Sunday and holiday premiums, ZUS,
+  health contribution, PIT — including the under-26 relief, PPK and deductions such as MultiSport.
+- **A monthly number you can trust.** The main screen shows *do wypłaty* for the current month; the
+  month screen breaks it down in the same order as the payslip.
+- **Payslip check.** Photograph the paper payslip; on-device OCR reads it, and the app shows where
+  its own estimate and the real slip disagree, with a one-line reason.
+- **Calendar of planned shifts** and a gentle reminder in the evening if a day has no shift logged.
+- **Home-screen widget** with the current month's take-home pay.
+- **Four languages:** Polish, English, Ukrainian, Russian.
+
+## How it works
+
+1. **Set your rate once.** Hourly rate, the minimum rate used for the night bonus, and the few rules
+   that differ between employers.
+2. **Log a shift in the evening.** Date, start, end, break. Night hours and overtime are derived —
+   you never type them.
+3. **Read the month.** The app sums the shifts, applies the rules and shows the payslip structure.
+4. **Check the paper.** Once a month, take a photo of the payslip and see the difference.
+
+The arithmetic lives in a small Rust library (integer grosze, no floating point) and is tested
+against a real payslip to the grosz. The interface is Kotlin/Compose.
+
+## What it does not do
+
+- It is not payroll software and not tax advice — the number is an estimate, marked `≈`.
+- One job per install, no cloud sync (see [docs/ROADMAP.md](docs/ROADMAP.md)).
+- Sick leave, holiday leave and multi-employer settlements are not modelled yet.
+
+## Privacy
+
+- No account, no analytics, no network calls at all.
+- Shifts live in the app's private storage (`shifts.json`) and the settings in SharedPreferences.
+- A payslip photo is read on the device by ML Kit and never uploaded; the recognised text is only
+  kept while you look at the comparison screen.
 
 ## Build
 
-Prerequisites (this repo was built with):
+See [docs/BUILD.md](docs/BUILD.md) — JDK 17, Gradle 8.7, Android SDK 34, NDK 26.3 and Rust with the
+`aarch64-linux-android` target. `scripts/build_all.sh` produces a signed APK in `dist/`.
 
-| tool | version / path |
-|---|---|
-| JDK | 17 (`C:\Users\...\Android\jdk17`) |
-| Gradle | 8.7 |
-| Android SDK | platform 34, build-tools 34.0.0 |
-| NDK | 26.3.11579264 |
-| Rust | stable, target `aarch64-linux-android` |
+The release APK is built for `arm64-v8a`, is 16 KB-page compatible and is signed with a personal
+keystore that is not in the repository.
 
-```bash
-# 1. Rust core -> app/src/main/jniLibs/arm64-v8a/libgodziny_core.so
-cd core
-cargo build --release --target aarch64-linux-android
-cp target/aarch64-linux-android/release/libgodziny_core.so \
-   ../app/src/main/jniLibs/arm64-v8a/
+## Roadmap
 
-# 2. APK
-cd ..
-JAVA_HOME="C:\path\to\jdk17" gradle assembleRelease
-```
-
-`keystore.properties` (never committed) holds the signing config; without it Gradle produces an
-unsigned release APK.
-
-**Rust is compiled only on the Windows workstation.** The homelab receives finished artifacts
-(`dist/*.apk`, `dist/*.so`, `SHA256SUMS`) and never needs cargo, Gradle or the NDK — see
-[`docs/BUILD.md`](docs/BUILD.md) and `scripts/build_all.sh`.
-
-> Windows note: if a standalone Rust is earlier in `PATH` than the rustup proxies, android-target
-> builds fail with *"can't find crate for `core`"*. Put `~/.cargo/bin` first, and `cargo clean` once
-> if you previously built with the MSVC toolchain.
-
-## Layout
-
-```
-core/                     Rust crate (godziny_core) — payroll math + JNI entry points
-app/src/main/java/pl/godzinywyplaty/
-  core/                   domain types, Kotlin<->Rust request builder, money formatting
-  data/                   atomic JSON store + settings
-  ui/theme, ui/components paper design system
-  ui/screens              Home, Month, Add shift, Calendar, Settings
-  payslip/                ML Kit OCR, payslip parser, reconciliation
-  notify/, widget/        evening reminder, home-screen widget
-docs/contracts.md         JNI/JSON contract and the golden payslip fixture
-docs/design.md            design tokens and component rules
-docs/engine.md            formulas, rounding order, known limits
-docs/council/             architecture review (four voices + verdict)
-```
+[docs/ROADMAP.md](docs/ROADMAP.md) — v1.1 polish, v1.2 more pay rules, v2.0 optional accounts with a
+server-side blueprint for email + password login.
 
 ## License
 
-MIT — see `LICENSE`. The payslip used as a test fixture is anonymised; amounts only.
+MIT — see [LICENSE](LICENSE).

@@ -268,7 +268,7 @@ private fun EditingBody(
 
 @Composable
 private fun ComparisonCard(reconciliation: Reconciliation) {
-    PaperCard(tilt = 0f) {
+    PaperCard() {
         Text(
             text = stringResource(R.string.payslip_compare_title),
             style = MaterialTheme.typography.headlineSmall,

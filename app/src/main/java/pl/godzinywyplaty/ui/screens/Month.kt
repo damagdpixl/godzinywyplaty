@@ -77,7 +77,7 @@ fun MonthScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        SectionCard(tilt = 0.8f) {
+        SectionCard() {
             Row(Modifier.fillMaxWidth()) {
                 Stat(stringResource(R.string.month_hours), Money.hours(result.workedHours), Modifier.weight(1f))
                 Stat(stringResource(R.string.home_stat_night), Money.hours(result.nightHours), Modifier.weight(1f))
@@ -113,7 +113,7 @@ fun MonthScreen(
                 result.deductions.forEach { MoneyRow(it.name, minus(it.amount)) }
             }
 
-            SectionCard(tilt = 0.8f) {
+            SectionCard() {
                 MoneyRow(stringResource(R.string.month_brutto), Money.zl(result.brutto), strong = true)
                 MoneyRow(stringResource(R.string.month_netto), Money.zl(result.netto), strong = true)
                 result.extras.forEach { MoneyRow(it.name, plus(it.amount)) }

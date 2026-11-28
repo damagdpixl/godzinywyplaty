@@ -61,7 +61,7 @@ fun CalendarScreen(
             }
         }
 
-        SectionCard(tilt = 0f) {
+        SectionCard() {
             MonthGrid(
                 month = month,
                 selected = selected,
@@ -80,7 +80,7 @@ fun CalendarScreen(
         }
 
         if (selected == null) {
-            SectionCard(tilt = 0.8f) {
+            SectionCard() {
                 Text(stringResource(R.string.cal_select_hint), style = BodyStyle, color = muted)
             }
         } else {

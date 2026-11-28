@@ -165,12 +165,11 @@ internal fun Rule() {
 @Composable
 internal fun SectionCard(
     eyebrow: String? = null,
-    tilt: Float = -1.2f,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PaperCard(tilt = tilt, modifier = modifier.fillMaxWidth(), onClick = onClick) {
+    PaperCard(modifier = modifier.fillMaxWidth(), onClick = onClick) {
         if (eyebrow != null) {
             Eyebrow(eyebrow)
             Spacer(Modifier.height(10.dp))

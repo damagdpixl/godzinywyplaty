@@ -104,5 +104,5 @@ Never show English UI words (no "OK", "Save", "Settings"): Zapisz, Ustawienia, D
 
 - No Material purple, no dynamic color, no elevation shadows, no 28 dp rounded corners.
 - No blur/glass, no gradients, no dark theme in v1 (the paper language is light).
-- No tilt on text fields, sheets, tab bar or anything she types into.
+- No tilt on text fields, sheets, tab bar or anything the user types into.
 - Do not copy cooker's business logic, demo mode, or mock data.
