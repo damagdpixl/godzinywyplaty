@@ -17,3 +17,4 @@ dist/
 docs/council/
 HANDOFF-*.md
 !docs/HANDOFF-auth.md
+.tmp/
