@@ -47,6 +47,7 @@ class SettingsStore(context: Context) {
             } ?: d.holidays,
             reduceMotion = o.optBoolean("reduceMotion", d.reduceMotion),
             appLanguage = o.optString("appLanguage", d.appLanguage),
+            themeMode = o.optString("themeMode", d.themeMode),
         )
     }
 
@@ -73,6 +74,7 @@ class SettingsStore(context: Context) {
             .put("holidays", JSONArray(s.holidays.sorted().map { it.toString() }))
             .put("reduceMotion", s.reduceMotion)
             .put("appLanguage", s.appLanguage)
+            .put("themeMode", s.themeMode)
         prefs.edit().putString(KEY, json.toString()).apply()
     }
 

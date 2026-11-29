@@ -46,6 +46,13 @@ class Repo(context: Context) : Repository {
         commit(_shifts.value.filterNot { it.id == shift.id } + shift)
     }
 
+    /** One atomic write for a whole batch: replace by id, append the rest. */
+    override fun saveShifts(shifts: List<Shift>) {
+        if (shifts.isEmpty()) return
+        val incoming = shifts.associateBy { it.id }
+        commit(_shifts.value.filterNot { it.id in incoming } + incoming.values)
+    }
+
     override fun deleteShift(id: String) {
         commit(_shifts.value.filterNot { it.id == id })
     }

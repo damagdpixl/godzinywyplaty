@@ -175,4 +175,16 @@
         <item quantity="many">%d zmian</item>
         <item quantity="other">%d zmiany</item>
     </plurals>
+    <string name="common_done">Gotowe</string>
+    <string name="add_break_paid_label">Płatna przerwa</string>
+    <string name="set_sec_theme">Wygląd</string>
+    <string name="theme_auto">Auto</string>
+    <string name="theme_light">Jasny</string>
+    <string name="theme_dark">Ciemny</string>
+    <string name="plan_title">Plan zmian</string>
+    <string name="plan_apply">Zaplanuj %d zmian</string>
+    <string name="plan_weeks">Powtórz tygodni</string>
+    <string name="plan_overwrite">Nadpisz zaplanowane</string>
+    <string name="plan_skipped">Pominięto: %1$d dni z pracą, %2$d już zaplanowanych</string>
+    <string name="plan_select_hint">Przytrzymaj dzień, aby zaznaczyć zakres</string>
 </resources>

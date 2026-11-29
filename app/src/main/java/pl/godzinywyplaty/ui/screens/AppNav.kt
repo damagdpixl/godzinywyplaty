@@ -5,7 +5,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,9 +33,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -49,6 +57,7 @@ import pl.godzinywyplaty.payslip.PayslipOcr
 import pl.godzinywyplaty.payslip.PayslipParser
 import pl.godzinywyplaty.payslip.PayslipScreen
 import pl.godzinywyplaty.payslip.PayslipUiState
+import pl.godzinywyplaty.ui.theme.Paper
 import pl.godzinywyplaty.ui.theme.PaperBackground
 import java.time.LocalDate
 import java.time.YearMonth
@@ -62,6 +71,7 @@ fun AppNav(
     month: YearMonth,
     additions: MonthAdditions,
     onAddShift: (Shift) -> Unit,
+    onAddShifts: (List<Shift>) -> Unit,
     onSaveAdditions: (MonthAdditions) -> Unit,
     onSaveSettings: (Settings) -> Unit,
     onDeleteShift: (String) -> Unit,
@@ -158,6 +168,7 @@ fun AppNav(
                         shifts = shifts,
                         onMonthChange = { calMonthStr = it.toString() },
                         onDayClick = { date -> openAdd(null, date, Route.Calendar) },
+                        onPlan = onAddShifts,
                         onBack = { route = Route.Home },
                     )
 
@@ -190,56 +201,65 @@ private fun BottomTabs(route: Route, onRoute: (Route) -> Unit) {
         Route.Calendar to R.string.nav_calendar,
         Route.Settings to R.string.nav_settings,
     )
-    Column {
-        Box(Modifier.fillMaxWidth().height(7.dp).background(sand))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(cream)
-                .drawBehind {
-                    drawLine(ink, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 2.dp.toPx())
-                }
-                .navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            tabs.forEach { (tabRoute, labelRes) ->
-                Tab(stringResource(labelRes), route == tabRoute, Modifier.weight(1f)) { onRoute(tabRoute) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Tab(label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.offset(y = if (active) (-3).dp else 0.dp)) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .offset(y = if (active) 6.dp else 3.dp)
-                .background(ink, CellShape),
+    val index = tabs.indexOfFirst { it.first == route }.coerceAtLeast(0)
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    // Keep the label optically constant when the system font grows; 14 sp at 1.0, floor 11 sp at 1.3.
+    val labelSize = (14f / fontScale).coerceIn(11f, 14f).sp
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .background(cream)
+            .navigationBarsPadding()
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .drawBehind {
+                drawLine(Paper.Border, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 2.dp.toPx())
+            },
+    ) {
+        val cell = maxWidth / tabs.size
+        val islandX by animateDpAsState(
+            targetValue = cell * index,
+            animationSpec = tween(220, easing = FastOutSlowInEasing),
+            label = "island",
         )
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(52.dp)
-                .background(if (active) sageDark else paperBg, CellShape)
-                .border(2.dp, ink, CellShape)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onClick,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                color = if (active) paperBg else ink,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
+                .height(46.dp)
+                .background(paperBg, CellShape)
+                .border(2.dp, Paper.Border, CellShape),
+        )
+        Box(
+            Modifier
+                .offset(x = islandX)
+                .width(cell)
+                .height(46.dp)
+                .background(terraInk, CellShape),
+        )
+        Row(Modifier.fillMaxWidth().height(46.dp)) {
+            tabs.forEachIndexed { i, (tabRoute, labelRes) ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { onRoute(tabRoute) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(labelRes),
+                        color = if (i == index) Paper.OnAccent else ink,
+                        fontSize = labelSize,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 2.dp),
+                    )
+                }
+            }
         }
     }
 }

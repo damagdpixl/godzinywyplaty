@@ -95,7 +95,7 @@ fun SwipeToAddRow(
             Modifier
                 .matchParentSize()
                 .graphicsLayer { translationX = 5.dp.toPx(); translationY = 5.dp.toPx() }
-                .background(Paper.Ink, shape),
+                .background(Paper.Shadow, shape),
         )
         // action layer behind the row
         Row(
@@ -103,7 +103,7 @@ fun SwipeToAddRow(
                 .matchParentSize()
                 .clip(shape)
                 .background(Paper.TerraInk)
-                .border(Paper.border, Paper.Ink, shape)
+                .border(Paper.border, Paper.Border, shape)
                 .padding(start = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -118,7 +118,7 @@ fun SwipeToAddRow(
                 .offset { IntOffset(x.roundToInt(), 0) }
                 .clip(shape)
                 .background(Paper.Paper)
-                .border(Paper.border, Paper.Ink, shape)
+                .border(Paper.border, Paper.Border, shape)
                 .onSizeChanged { width = it.width }
                 .pointerInput(enabled, threshold) {
                     if (!enabled) return@pointerInput

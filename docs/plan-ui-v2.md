@@ -52,3 +52,21 @@ fonts, dark-mode switch in Settings, build, emulator pass, release 1.2.0.
    values that keep ≥4.5:1.
 6. Scope: ship all five in one release, or land theme+components first (1.2.0) and the planner in
    1.3.0?
+
+## Status — shipped in 1.2.0
+
+Done and verified on the emulator (API 34, 1080×2400, ru locale):
+- runtime palette (`object Paper` getters over `mutableStateOf(PaperPalette)`), Auto/Jasny/Ciemny in
+  Settings, system bars follow, no pure white, borders on `Paper.Border` (`#4F4A41`);
+- wheel time picker (1-minute steps, snap, readout, TalkBack custom actions) in Add-shift;
+- pixel switch (48 dp target) for paid break, PIT under 26, reduce motion;
+- island segmented for theme, night base, language;
+- square Voxybuns buttons;
+- island tab bar, text only, 14 sp shrinking to 11 sp;
+- Black 17 sp input text;
+- batch planner: long-press + drag in the calendar, Mon–Sat preselected from the range, two wheels,
+  1–8 weeks, "overwrite planned" switch, worked days skipped, one atomic write; start clamped to today;
+- `Shift.paidBreak` is per shift, seeded from Settings; older files read as paid.
+
+Deferred on purpose: holidays inside a batch, tabs at fontScale ≥ 1.5, iOS-style wheel inertia,
+widget dark mode, planner conflicts *preview* list (only counts are shown).

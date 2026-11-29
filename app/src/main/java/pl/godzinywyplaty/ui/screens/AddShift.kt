@@ -32,7 +32,8 @@ import pl.godzinywyplaty.ui.components.IconSticker
 import pl.godzinywyplaty.ui.components.PaperButton
 import pl.godzinywyplaty.ui.components.PaperChip
 import pl.godzinywyplaty.ui.components.PaperInput
-import pl.godzinywyplaty.ui.components.Pill
+import pl.godzinywyplaty.ui.components.PaperSwitch
+import pl.godzinywyplaty.ui.components.WheelTimePicker
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
@@ -51,6 +52,7 @@ fun AddShiftScreen(
     var startMin by rememberSaveable(stateKey) { mutableStateOf(initial?.startMin ?: 6 * 60) }
     var endMin by rememberSaveable(stateKey) { mutableStateOf(initial?.endMin ?: 14 * 60) }
     var breakMin by rememberSaveable(stateKey) { mutableStateOf(initial?.breakMin ?: settings.breakMinutes) }
+    var paidBreak by rememberSaveable(stateKey) { mutableStateOf(initial?.paidBreak ?: settings.breakPaid) }
     var planned by rememberSaveable(stateKey) { mutableStateOf(initial?.planned ?: false) }
     var note by rememberSaveable(stateKey) { mutableStateOf(initial?.note ?: "") }
     var showDate by rememberSaveable { mutableStateOf(false) }
@@ -128,10 +130,11 @@ fun AddShiftScreen(
                     )
                 }
                 Spacer(Modifier.width(12.dp))
-                Pill(
-                    stringResource(if (settings.breakPaid) R.string.add_break_paid else R.string.add_break_unpaid),
-                    accent = settings.breakPaid,
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(stringResource(R.string.add_break_paid_label), style = MetaStyle, color = muted)
+                    Spacer(Modifier.height(4.dp))
+                    PaperSwitch(checked = paidBreak, onCheckedChange = { paidBreak = it })
+                }
             }
             Spacer(Modifier.height(14.dp))
             PaperChip(
@@ -157,6 +160,7 @@ fun AddShiftScreen(
                         startMin = startMin,
                         endMin = endMin,
                         breakMin = breakMin,
+                        paidBreak = paidBreak,
                         planned = planned,
                         note = note.trim(),
                     )
@@ -226,28 +230,14 @@ private fun DateSheet(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss
 
 @Composable
 private fun TimeSheet(title: String, initialMin: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    var hour by rememberSaveable { mutableStateOf(initialMin / 60) }
-    var minute by rememberSaveable { mutableStateOf(initialMin % 60) }
-    val quarters = listOf(0, 15, 30, 45)
-    val minutes = if (minute in quarters) quarters else listOf(minute) + quarters
+    var value by rememberSaveable { mutableStateOf(initialMin) }
     PickerSheet(title, onDismiss) {
-        Text(formatTime(hour * 60 + minute), style = HeroStyle.copy(fontSize = 28.sp), color = ink)
-        Spacer(Modifier.height(12.dp))
-        Eyebrow(stringResource(R.string.time_hours))
-        Spacer(Modifier.height(8.dp))
-        ChipGrid(24, 6, { "%02d".format(it) }, { it == hour }, { hour = it })
-        Spacer(Modifier.height(12.dp))
-        Eyebrow(stringResource(R.string.time_minutes))
-        Spacer(Modifier.height(8.dp))
-        ChipGrid(
-            count = minutes.size,
-            perRow = 4,
-            label = { "%02d".format(minutes[it]) },
-            selected = { minutes[it] == minute },
-            onClick = {
-                minute = minutes[it]
-                onPick(hour * 60 + minutes[it])
-            },
+        WheelTimePicker(value = value, onChange = { value = it })
+        Spacer(Modifier.height(16.dp))
+        PaperButton(
+            text = stringResource(R.string.common_done),
+            onClick = { onPick(value) },
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

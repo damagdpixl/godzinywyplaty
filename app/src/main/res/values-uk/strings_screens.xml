@@ -167,4 +167,16 @@
         <item quantity="many">%d змін</item>
         <item quantity="other">%d зміни</item>
     </plurals>
+    <string name="common_done">Готово</string>
+    <string name="add_break_paid_label">Оплачувана перерва</string>
+    <string name="set_sec_theme">Вигляд</string>
+    <string name="theme_auto">Авто</string>
+    <string name="theme_light">Світла</string>
+    <string name="theme_dark">Темна</string>
+    <string name="plan_title">План змін</string>
+    <string name="plan_apply">Запланувати %d змін</string>
+    <string name="plan_weeks">Повторити тижнів</string>
+    <string name="plan_overwrite">Перезаписати планові</string>
+    <string name="plan_skipped">Пропущено: %1$d змін з роботою, %2$d вже в плані</string>
+    <string name="plan_select_hint">Утримуй день, щоб вибрати діапазон</string>
 </resources>

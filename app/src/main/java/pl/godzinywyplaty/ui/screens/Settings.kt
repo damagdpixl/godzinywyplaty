@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -20,7 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import pl.godzinywyplaty.R
 import pl.godzinywyplaty.core.Settings
-import pl.godzinywyplaty.ui.components.PaperChip
+import pl.godzinywyplaty.ui.components.PaperSwitch
 import pl.godzinywyplaty.ui.components.Segmented
 
 @Composable
@@ -34,6 +35,25 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(stringResource(R.string.set_title), style = TitleStyle, color = ink, modifier = Modifier.padding(top = 4.dp))
+
+        SectionCard(eyebrow = stringResource(R.string.set_sec_theme)) {
+            val modes = listOf(
+                stringResource(R.string.theme_auto),
+                stringResource(R.string.theme_light),
+                stringResource(R.string.theme_dark),
+            )
+            Segmented(
+                options = modes,
+                selected = when (settings.themeMode) {
+                    "light" -> 1
+                    "dark" -> 2
+                    else -> 0
+                },
+                onSelect = { index ->
+                    onChange(settings.copy(themeMode = when (index) { 1 -> "light"; 2 -> "dark"; else -> "auto" }))
+                },
+            )
+        }
 
         SectionCard(eyebrow = stringResource(R.string.set_sec_rates)) {
             MoneyField(
@@ -131,10 +151,9 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit) {
                     )
                 }
                 Spacer(Modifier.width(12.dp))
-                PaperChip(
-                    text = stringResource(R.string.set_break_paid),
-                    selected = settings.breakPaid,
-                    onClick = { onChange(settings.copy(breakPaid = !settings.breakPaid)) },
+                PaperSwitch(
+                    checked = settings.breakPaid,
+                    onCheckedChange = { onChange(settings.copy(breakPaid = it)) },
                 )
             }
             Spacer(Modifier.height(6.dp))
@@ -154,18 +173,18 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit) {
                 onCommit = { onChange(settings.copy(multisport = it)) },
             )
             Spacer(Modifier.height(12.dp))
-            PaperChip(
-                text = stringResource(R.string.set_pit_under26),
-                selected = settings.pitUnder26,
-                onClick = { onChange(settings.copy(pitUnder26 = !settings.pitUnder26)) },
+            SwitchRow(
+                label = stringResource(R.string.set_pit_under26),
+                checked = settings.pitUnder26,
+                onChange = { onChange(settings.copy(pitUnder26 = it)) },
             )
         }
 
         SectionCard(eyebrow = stringResource(R.string.set_sec_a11y)) {
-            PaperChip(
-                text = stringResource(R.string.set_reduce_motion),
-                selected = settings.reduceMotion,
-                onClick = { onChange(settings.copy(reduceMotion = !settings.reduceMotion)) },
+            SwitchRow(
+                label = stringResource(R.string.set_reduce_motion),
+                checked = settings.reduceMotion,
+                onChange = { onChange(settings.copy(reduceMotion = it)) },
             )
             Spacer(Modifier.height(6.dp))
             Text(stringResource(R.string.set_reduce_helper), style = MetaStyle, color = muted)
@@ -179,29 +198,25 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit) {
                 "uk" to "Українська",
                 "ru" to "Русский",
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                langs.take(3).forEach { (tag, label) ->
-                    PaperChip(
-                        text = label,
-                        selected = settings.appLanguage == tag,
-                        onClick = { onChange(settings.copy(appLanguage = tag)) },
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                langs.drop(3).forEach { (tag, label) ->
-                    PaperChip(
-                        text = label,
-                        selected = settings.appLanguage == tag,
-                        onClick = { onChange(settings.copy(appLanguage = tag)) },
-                    )
-                }
-            }
+            val short = listOf("Auto", "PL", "EN", "UK", "RU")
+            Segmented(
+                options = short,
+                selected = langs.indexOfFirst { it.first == settings.appLanguage }.coerceAtLeast(0),
+                onSelect = { index -> onChange(settings.copy(appLanguage = langs[index].first)) },
+                compact = true,
+            )
             Spacer(Modifier.height(6.dp))
             Text(stringResource(R.string.set_lang_helper), style = MetaStyle, color = muted)
         }
 
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = BodyStyle, color = ink)
+        PaperSwitch(checked = checked, onCheckedChange = onChange)
     }
 }

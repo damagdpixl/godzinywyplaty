@@ -1,7 +1,9 @@
 package pl.godzinywyplaty.ui.components
 
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -13,17 +15,23 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,11 +43,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -48,6 +57,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -61,6 +72,12 @@ import pl.godzinywyplaty.ui.theme.Paper
 /** Visual weight of a [PaperButton]. */
 enum class BtnKind { Primary, Ghost, Danger }
 
+/** Height class of a [PaperButton]. */
+enum class BtnSize { Normal, Small, Icon }
+
+/** Overshoot of the reference: cubic-bezier(.34, 1.56, .64, 1). */
+private val Overshoot = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
+
 /** Hard ink slab behind a sticker; translation only, never blur. */
 @Composable
 private fun BoxScope.InkSlab(x: Dp, y: Dp = x, shape: Shape, rotation: Float = 0f) {
@@ -72,7 +89,7 @@ private fun BoxScope.InkSlab(x: Dp, y: Dp = x, shape: Shape, rotation: Float = 0
                 translationX = x.toPx()
                 translationY = y.toPx()
             }
-            .background(Paper.Ink, shape),
+            .background(Paper.Shadow, shape),
     )
 }
 
@@ -107,7 +124,7 @@ fun PaperCard(
                 }
                 .clip(shape)
                 .background(Paper.Paper)
-                .border(Paper.border, Paper.Ink, shape)
+                .border(Paper.border, Paper.Border, shape)
                 .defaultMinSize(minHeight = 44.dp)
                 .padding(16.dp)
                 .then(
@@ -122,7 +139,7 @@ fun PaperCard(
     }
 }
 
-/** Paper button with a 5 dp ink slab that collapses to 3 dp on press. */
+/** Square ink chassis with a plate that slides 2 dp over it on press. */
 @Composable
 fun PaperButton(
     text: String,
@@ -130,11 +147,12 @@ fun PaperButton(
     kind: BtnKind = BtnKind.Primary,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
+    size: BtnSize = BtnSize.Normal,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val press = pressProgress(interaction, enabled)
-    val shape = RoundedCornerShape(Paper.radius)
-    val fill = when {
+    val chassis = if (enabled) Paper.Ink else Paper.Dim
+    val plate = when {
         !enabled -> Paper.Sand
         kind == BtnKind.Primary -> Paper.TerraInk
         kind == BtnKind.Danger -> Paper.Danger
@@ -143,30 +161,52 @@ fun PaperButton(
     val textColor = when {
         !enabled -> Paper.Muted
         kind == BtnKind.Ghost -> Paper.Ink
-        else -> Paper.Paper
+        else -> Paper.OnAccent
     }
-    Box {
-        if (enabled) InkSlab(5.dp, shape = shape)
+    val small = size == BtnSize.Small
+    val icon = size == BtnSize.Icon
+    val chassisHeight = if (small) 42.dp else 48.dp
+    val textInset = if (small) 14.dp else 20.dp
+    Box(Modifier.padding(end = 4.dp, bottom = 4.dp)) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    translationX = 4.dp.toPx()
+                    translationY = 4.dp.toPx()
+                }
+                .background(Paper.Shadow, RectangleShape),
+        )
         Box(
             modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .graphicsLayer {
-                    translationX = (2 * press).dp.toPx()
-                    translationY = (2 * press).dp.toPx()
+                .then(if (icon) Modifier.size(48.dp) else Modifier.defaultMinSize(minHeight = chassisHeight))
+                .clipToBounds()
+                .background(chassis, RectangleShape)
+                .drawBehind {
+                    val inset = 2.dp.toPx()
+                    val shift = 2.dp.toPx() * press
+                    drawRect(
+                        color = plate,
+                        topLeft = Offset(inset + shift, inset + shift),
+                        size = Size(this.size.width - 2 * inset, this.size.height - 2 * inset),
+                    )
                 }
-                .clip(shape)
-                .background(fill)
-                .border(Paper.border, if (enabled) Paper.Ink else Paper.Dim, shape)
                 .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 4.dp + if (icon) 0.dp else textInset),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = text,
                 color = textColor,
-                style = MaterialTheme.typography.labelLarge,
+                fontSize = if (icon) 20.sp else 15.5.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.SansSerif,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.graphicsLayer {
+                    translationX = (2 * press).dp.toPx()
+                    translationY = (2 * press).dp.toPx()
+                },
             )
         }
     }
@@ -194,7 +234,7 @@ fun IconSticker(
                 }
                 .clip(shape)
                 .background(Paper.Paper)
-                .border(Paper.border, Paper.Ink, shape)
+                .border(Paper.border, Paper.Border, shape)
                 .then(
                     if (onClick != null) {
                         Modifier
@@ -261,13 +301,18 @@ fun PaperInput(
                         cornerRadius = CornerRadius(Paper.radius.toPx()),
                     )
                 }
-                .border(Paper.border, Paper.Ink, shape)
+                .border(Paper.border, Paper.Border, shape)
                 .heightIn(min = 50.dp),
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = Paper.Ink),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                color = Paper.Ink,
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Black,
+                fontSize = 17.sp,
+            ),
             keyboardOptions = KeyboardOptions(keyboardType = keyboard),
             singleLine = singleLine,
             interactionSource = interaction,
-            cursorBrush = SolidColor(Paper.TerraInk),
+            cursorBrush = SolidColor(Paper.Ink),
             decorationBox = { inner ->
                 Row(
                     modifier = Modifier
@@ -294,7 +339,7 @@ fun Pill(text: String, accent: Boolean = false) {
         Modifier
             .clip(shape)
             .background(if (accent) Paper.TerraInk else Paper.Sand)
-            .border(Paper.border, Paper.Ink, shape)
+            .border(Paper.border, Paper.Border, shape)
             .padding(horizontal = 10.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -307,51 +352,119 @@ fun Pill(text: String, accent: Boolean = false) {
     }
 }
 
-/** Sand tray of equal-width tabs; selected option is ink-filled. */
+/** Sand tray with a terracotta island that slides x+width in 220 ms. */
 @Composable
 fun Segmented(
     options: List<String>,
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(Paper.radius)
+    if (options.isEmpty()) return
+    val shape = RoundedCornerShape(2.dp)
+    val inset = 2.dp
+    val height = if (compact) 36.dp else 44.dp
     val interactions = remember(options.size) { List(options.size) { MutableInteractionSource() } }
-    Box(modifier.padding(end = 4.dp, bottom = 4.dp)) {
-        InkSlab(4.dp, shape = shape)
-        Row(
+    val spec: AnimationSpec<Dp> = if (LocalReduceMotion.current) snap() else tween(220, easing = Overshoot)
+    BoxWithConstraints(modifier.padding(end = 4.dp, bottom = 4.dp)) {
+        val index = selected.coerceIn(0, options.lastIndex)
+        val slot = (maxWidth - inset * 2) / options.size
+        val islandX by animateDpAsState(inset + slot * index, spec, label = "islandX")
+        val islandW by animateDpAsState(slot, spec, label = "islandW")
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    translationX = 4.dp.toPx()
+                    translationY = 4.dp.toPx()
+                }
+                .background(Paper.Shadow, shape),
+        )
+        Box(
             Modifier
                 .fillMaxWidth()
+                .height(height)
                 .clip(shape)
                 .background(Paper.Sand)
-                .border(Paper.border, Paper.Ink, shape)
-                .padding(2.dp),
+                .border(Paper.border, Paper.Border, shape),
         ) {
-            options.forEachIndexed { index, option ->
-                val active = index == selected
+            Box(
+                Modifier
+                    .offset(islandX, inset)
+                    .width(islandW)
+                    .height(height - inset * 2)
+                    .background(Paper.TerraInk, shape),
+            )
+            Row(Modifier.fillMaxSize()) {
+                options.forEachIndexed { i, option ->
+                    val active = i == index
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .selectable(
+                                selected = active,
+                                interactionSource = interactions[i],
+                                indication = null,
+                                role = Role.Tab,
+                            ) { onSelect(i) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = option,
+                            color = if (active) Paper.OnAccent else Paper.Ink,
+                            fontSize = if (compact) 13.sp else 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 56×32 pixel switch in a 48 dp touch target; the knob travels 24 dp. */
+@Composable
+fun PaperSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val shape = RoundedCornerShape(2.dp)
+    val spec: AnimationSpec<Dp> = if (LocalReduceMotion.current) snap() else tween(180, easing = Overshoot)
+    val travel by animateDpAsState(if (checked) 24.dp else 0.dp, spec, label = "knob")
+    Box(
+        modifier
+            .size(width = 56.dp, height = 48.dp)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+            .semantics { stateDescription = if (checked) "włączone" else "wyłączone" }
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(width = 56.dp, height = 32.dp)
+                .clip(shape)
+                .background(if (checked) Paper.TerraInk else Paper.Sand)
+                .border(Paper.border, Paper.Border, shape),
+        ) {
+            Box(Modifier.offset(x = 4.dp + travel, y = 3.dp).size(24.dp)) {
                 Box(
                     Modifier
-                        .weight(1f)
-                        .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(if (active) Paper.Ink else Color.Transparent)
-                        .selectable(
-                            selected = active,
-                            interactionSource = interactions[index],
-                            indication = null,
-                            role = Role.Tab,
-                        ) { onSelect(index) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = option,
-                        color = if (active) Paper.Paper else Paper.Muted,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                        .matchParentSize()
+                        .offset(x = 2.dp, y = 2.dp)
+                        .background(Paper.Shadow, shape),
+                )
+                Box(
+                    Modifier
+                        .size(24.dp)
+                        .background(Paper.Paper, shape)
+                        .border(Paper.border, Paper.Border, shape),
+                )
             }
         }
     }
@@ -368,7 +481,7 @@ fun PaperChip(text: String, selected: Boolean, onClick: () -> Unit) {
                 .defaultMinSize(minHeight = 44.dp)
                 .clip(shape)
                 .background(if (selected) Paper.SageDark else Paper.Paper)
-                .border(Paper.border, Paper.Ink, shape)
+                .border(Paper.border, Paper.Border, shape)
                 .selectable(
                     selected = selected,
                     interactionSource = remember { MutableInteractionSource() },

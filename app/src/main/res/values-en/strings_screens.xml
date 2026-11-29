@@ -165,4 +165,16 @@
         <item quantity="one">%d shift</item>
         <item quantity="other">%d shifts</item>
     </plurals>
+    <string name="common_done">Done</string>
+    <string name="add_break_paid_label">Paid break</string>
+    <string name="set_sec_theme">Appearance</string>
+    <string name="theme_auto">Auto</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="plan_title">Shift plan</string>
+    <string name="plan_apply">Plan %d shifts</string>
+    <string name="plan_weeks">Repeat weeks</string>
+    <string name="plan_overwrite">Overwrite planned</string>
+    <string name="plan_skipped">Skipped: %1$d worked days, %2$d already planned</string>
+    <string name="plan_select_hint">Hold a day to select a range</string>
 </resources>

@@ -23,6 +23,7 @@ class ShiftStore(private val file: File) {
                     startMin = o.optInt("startMin"),
                     endMin = o.optInt("endMin"),
                     breakMin = o.optInt("breakMin"),
+                    paidBreak = o.optBoolean("paidBreak", true),
                     planned = o.optBoolean("planned"),
                     note = o.optString("note"),
                 )
@@ -42,6 +43,7 @@ class ShiftStore(private val file: File) {
                     .put("startMin", s.startMin)
                     .put("endMin", s.endMin)
                     .put("breakMin", s.breakMin)
+                    .put("paidBreak", s.paidBreak)
                     .put("planned", s.planned)
                     .put("note", s.note)
             )

@@ -4,57 +4,151 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Exact paper/sticker tokens from docs/design.md. */
+/** Every colour the UI draws with, one instance per mode. */
+data class PaperPalette(
+    val cream: Color,
+    val paper: Color,
+    val sand: Color,
+    val ink: Color,
+    val border: Color,
+    val shadow: Color,
+    val muted: Color,
+    val dim: Color,
+    val sage: Color,
+    val sageDark: Color,
+    val terra: Color,
+    val terraInk: Color,
+    val danger: Color,
+    val onAccent: Color,
+    val positive: Color,
+    val negative: Color,
+    val shadowOffset: Dp,
+)
+
+/** Light palette — pixel-identical to the 1.1.x static tokens. */
+val LightPaper = PaperPalette(
+    cream = Color(0xFFF6F1E7),
+    paper = Color(0xFFFFFAF0),
+    sand = Color(0xFFE8DFCC),
+    ink = Color(0xFF22252A),
+    border = Color(0xFF22252A),
+    shadow = Color(0xFF22252A),
+    muted = Color(0xFF565A50),
+    dim = Color(0xFF6B6F63),
+    sage = Color(0xFF6B7F5E),
+    sageDark = Color(0xFF4F6044),
+    terra = Color(0xFFC4643F),
+    terraInk = Color(0xFFA9502C),
+    danger = Color(0xFFA33A24),
+    onAccent = Color(0xFFFFFAF0),
+    positive = Color(0xFF6B7F5E),
+    negative = Color(0xFFA33A24),
+    shadowOffset = 10.dp,
+)
+
+/** Dark palette, values from docs/council/ui2-VERDICT.md. No pure white anywhere. */
+val DarkPaper = PaperPalette(
+    cream = Color(0xFF17181C),
+    paper = Color(0xFF23252B),
+    sand = Color(0xFF2C2F36),
+    ink = Color(0xFFD9D2C3),
+    border = Color(0xFF4F4A41),
+    shadow = Color.Black.copy(alpha = 0.55f),
+    muted = Color(0xFFA39C8C),
+    dim = Color(0xFF948D7E),
+    sage = Color(0xFF8FA07C),
+    sageDark = Color(0xFF6B7F5E),
+    terra = Color(0xFFD97B52),
+    terraInk = Color(0xFFC4643F),
+    danger = Color(0xFFE06B5A),
+    onAccent = Color(0xFF17181C),
+    positive = Color(0xFF8FA07C),
+    negative = Color(0xFFE06B5A),
+    shadowOffset = 6.dp,
+)
+
+/** Derived from the background, so a hand-built palette cannot claim the wrong mode. */
+val PaperPalette.isDark: Boolean get() = cream.luminance() < 0.5f
+
+/**
+ * Tokens as a state-backed singleton: `Paper.Ink` and friends keep working from `drawBehind`,
+ * top-level vals and plain non-composable code, and still recompose when the palette changes.
+ */
 object Paper {
+    private var palette by mutableStateOf(LightPaper)
+
     /** Page background. */
-    val Cream = Color(0xFFF6F1E7)
+    val Cream: Color get() = palette.cream
 
     /** Cards, buttons, inputs. */
-    val Paper = Color(0xFFFFFAF0)
+    val Paper: Color get() = palette.paper
 
     /** Chips, pills, trays, disabled fill. */
-    val Sand = Color(0xFFE8DFCC)
+    val Sand: Color get() = palette.sand
 
     /** Borders, text, hard shadows. */
-    val Ink = Color(0xFF22252A)
+    val Ink: Color get() = palette.ink
+
+    /** Line colour that can be dimmed independently of text. */
+    val Border: Color get() = palette.border
+
+    /** Hard shadow slab fill. */
+    val Shadow: Color get() = palette.shadow
 
     /** Secondary text. */
-    val Muted = Color(0xFF565A50)
+    val Muted: Color get() = palette.muted
 
     /** Tertiary text, 14 sp and up only. */
-    val Dim = Color(0xFF6B6F63)
+    val Dim: Color get() = palette.dim
 
     /** Secondary accent. */
-    val Sage = Color(0xFF6B7F5E)
+    val Sage: Color get() = palette.sage
 
     /** Selected chip/tab fill. */
-    val SageDark = Color(0xFF4F6044)
+    val SageDark: Color get() = palette.sageDark
 
     /** Light terracotta accent. */
-    val Terra = Color(0xFFC4643F)
+    val Terra: Color get() = palette.terra
 
     /** Primary fill and links. */
-    val TerraInk = Color(0xFFA9502C)
+    val TerraInk: Color get() = palette.terraInk
 
     /** Destructive fill. */
-    val Danger = Color(0xFFA33A24)
+    val Danger: Color get() = palette.danger
+
+    /** Text and icons drawn on an accent fill. */
+    val OnAccent: Color get() = palette.onAccent
+
+    /** Gain, rise, success. */
+    val Positive: Color get() = palette.positive
+
+    /** Loss, fall, destructive text. */
+    val Negative: Color get() = palette.negative
 
     /** Corner radius of stickers. */
     val radius = 3.dp
@@ -63,7 +157,15 @@ object Paper {
     val border = 2.dp
 
     /** Hard card shadow offset. */
-    val shadow = 10.dp
+    val shadow: Dp get() = palette.shadowOffset
+
+    /** True when the dark palette is active. */
+    val isDark: Boolean get() = palette.isDark
+
+    /** The only writer is [PaperTheme]; MainActivity seeds it once before `setContent`. */
+    fun applyPalette(p: PaperPalette) {
+        palette = p
+    }
 }
 
 /** Reduce-motion flag; animations snap when true. */
@@ -112,50 +214,54 @@ private val PaperShapes = Shapes(
     extraLarge = RoundedCornerShape(6.dp),
 )
 
-private val PaperColors = lightColorScheme(
-    primary = Paper.TerraInk,
-    onPrimary = Paper.Paper,
-    primaryContainer = Paper.Terra,
-    onPrimaryContainer = Paper.Paper,
-    inversePrimary = Paper.Terra,
-    secondary = Paper.SageDark,
-    onSecondary = Paper.Paper,
-    secondaryContainer = Paper.Sand,
-    onSecondaryContainer = Paper.Ink,
-    tertiary = Paper.Sage,
-    onTertiary = Paper.Paper,
-    tertiaryContainer = Paper.Sand,
-    onTertiaryContainer = Paper.Ink,
-    background = Paper.Cream,
-    onBackground = Paper.Ink,
-    surface = Paper.Paper,
-    onSurface = Paper.Ink,
-    surfaceVariant = Paper.Sand,
-    onSurfaceVariant = Paper.Muted,
-    surfaceTint = Color.Transparent,
-    inverseSurface = Paper.Ink,
-    inverseOnSurface = Paper.Paper,
-    error = Paper.Danger,
-    onError = Paper.Paper,
-    errorContainer = Paper.Sand,
-    onErrorContainer = Paper.Danger,
-    outline = Paper.Ink,
-    outlineVariant = Paper.Dim,
-    scrim = Paper.Ink.copy(alpha = 0.45f),
-)
+/** Material roles for the active palette; the base scheme supplies that mode's container defaults. */
+private fun paperScheme(p: PaperPalette): ColorScheme =
+    (if (p.isDark) darkColorScheme() else lightColorScheme()).copy(
+        primary = p.terraInk,
+        onPrimary = p.onAccent,
+        primaryContainer = p.terra,
+        onPrimaryContainer = p.paper,
+        inversePrimary = p.terra,
+        secondary = p.sageDark,
+        onSecondary = p.onAccent,
+        secondaryContainer = p.sand,
+        onSecondaryContainer = p.ink,
+        tertiary = p.sage,
+        onTertiary = p.onAccent,
+        tertiaryContainer = p.sand,
+        onTertiaryContainer = p.ink,
+        background = p.cream,
+        onBackground = p.ink,
+        surface = p.paper,
+        onSurface = p.ink,
+        surfaceVariant = p.sand,
+        onSurfaceVariant = p.muted,
+        surfaceTint = Color.Transparent,
+        inverseSurface = p.ink,
+        inverseOnSurface = p.paper,
+        error = p.danger,
+        onError = p.onAccent,
+        errorContainer = p.sand,
+        onErrorContainer = p.danger,
+        outline = p.border,
+        outlineVariant = p.dim,
+        scrim = p.shadow.copy(alpha = 0.45f),
+    )
 
-/** Light paper theme: cream/ink color scheme, black display type, 3 dp shapes. */
+/** Paper theme: cream/ink or charcoal scheme, black display type, 3 dp shapes. */
 @Composable
-fun PaperTheme(content: @Composable () -> Unit) {
+fun PaperTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
+    val palette = if (darkTheme) DarkPaper else LightPaper
+    SideEffect { Paper.applyPalette(palette) }
     MaterialTheme(
-        colorScheme = PaperColors,
+        colorScheme = paperScheme(palette),
         typography = PaperTypography,
         shapes = PaperShapes,
         content = content,
     )
 }
 
-/** Cream canvas with the 22 dp ink dot grid (7.5 % alpha, 1.2 dp dots). */
+/** Page canvas with the 22 dp ink dot grid (7.5 % alpha, 1.2 dp dots). */
 @Composable
 fun PaperBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     Box(

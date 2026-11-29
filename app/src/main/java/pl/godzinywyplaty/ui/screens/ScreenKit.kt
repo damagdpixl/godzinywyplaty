@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
@@ -63,15 +66,17 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
 // Colour aliases: if ui.theme renames a token, this is the only file to touch.
-internal val cream = Paper.Cream
-internal val paperBg = Paper.Paper
-internal val sand = Paper.Sand
-internal val ink = Paper.Ink
-internal val muted = Paper.Muted
-internal val terra = Paper.Terra
-internal val terraInk = Paper.TerraInk
-internal val sageDark = Paper.SageDark
-internal val dangerInk = Paper.Danger
+// Getters, not vals: a val would freeze the palette at class-init and never follow a theme change.
+internal val cream: Color get() = Paper.Cream
+internal val paperBg: Color get() = Paper.Paper
+internal val sand: Color get() = Paper.Sand
+internal val ink: Color get() = Paper.Ink
+internal val borderCol: Color get() = Paper.Border
+internal val muted: Color get() = Paper.Muted
+internal val terra: Color get() = Paper.Terra
+internal val terraInk: Color get() = Paper.TerraInk
+internal val sageDark: Color get() = Paper.SageDark
+internal val dangerInk: Color get() = Paper.Danger
 
 internal val HeroStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Black, fontSize = 36.sp, letterSpacing = (-0.9).sp)
 internal val TitleStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Black, fontSize = 33.sp, letterSpacing = (-0.8).sp)
@@ -230,7 +235,7 @@ internal fun TapField(label: String, value: String, onClick: () -> Unit, modifie
                 .fillMaxWidth()
                 .heightIn(min = 50.dp)
                 .background(cream, CellShape)
-                .border(2.dp, ink, CellShape)
+                .border(2.dp, borderCol, CellShape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -348,7 +353,7 @@ internal fun PickerSheet(title: String, onDismiss: () -> Unit, content: @Composa
                     .fillMaxWidth()
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                     .background(paperBg, SheetShape)
-                    .border(2.dp, ink, SheetShape)
+                    .border(2.dp, borderCol, SheetShape)
                     .navigationBarsPadding()
                     .padding(20.dp),
             ) {
@@ -373,6 +378,11 @@ internal fun MonthGrid(
     onMonthChange: (YearMonth) -> Unit,
     info: (LocalDate) -> DayInfo,
     onDay: (LocalDate) -> Unit,
+    rangeStart: LocalDate? = null,
+    rangeEnd: LocalDate? = null,
+    onRangeStart: ((LocalDate) -> Unit)? = null,
+    onRangeExtend: ((LocalDate) -> Unit)? = null,
+    onRangeDone: (() -> Unit)? = null,
 ) {
     val weekdays = stringArrayResource(R.array.cal_weekdays)
     val names = stringArrayResource(R.array.month_nominative)
@@ -404,26 +414,56 @@ internal fun MonthGrid(
             }
         }
         Spacer(Modifier.height(4.dp))
-        for (r in 0 until rows) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (c in 0 until 7) {
-                    val dayNumber = r * 7 + c - lead + 1
-                    Box(Modifier.weight(1f)) {
-                        if (dayNumber in 1..days) {
-                            val date = month.atDay(dayNumber)
-                            DayCell(date, today, selected, info(date), onDay)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .pointerInput(month, onRangeStart) {
+                    if (onRangeStart == null) return@pointerInput
+                    val gap = 4.dp.toPx()
+                    val rowH = 50.dp.toPx()
+                    fun dateAt(pos: Offset): LocalDate? {
+                        val colW = (size.width - 6 * gap) / 7f
+                        if (colW <= 0f) return null
+                        val c = (pos.x / (colW + gap)).toInt()
+                        val r = (pos.y / rowH).toInt()
+                        if (c !in 0..6 || r !in 0 until rows) return null
+                        val dayNumber = r * 7 + c - lead + 1
+                        return if (dayNumber in 1..days) month.atDay(dayNumber) else null
+                    }
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { offset -> dateAt(offset)?.let(onRangeStart) },
+                        onDrag = { change, _ -> dateAt(change.position)?.let { onRangeExtend?.invoke(it) } },
+                        onDragEnd = { onRangeDone?.invoke() },
+                        onDragCancel = { onRangeDone?.invoke() },
+                    )
+                },
+        ) {
+            Column {
+                for (r in 0 until rows) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (c in 0 until 7) {
+                            val dayNumber = r * 7 + c - lead + 1
+                            Box(Modifier.weight(1f)) {
+                                if (dayNumber in 1..days) {
+                                    val date = month.atDay(dayNumber)
+                                    val inRange = rangeStart != null && rangeEnd != null &&
+                                        date >= minOf(rangeStart, rangeEnd) && date <= maxOf(rangeStart, rangeEnd)
+                                    DayCell(date, today, selected, info(date), onDay, inRange)
+                                }
+                            }
                         }
                     }
+                    Spacer(Modifier.height(4.dp))
                 }
             }
-            Spacer(Modifier.height(4.dp))
         }
     }
 }
 
 @Composable
-private fun DayCell(date: LocalDate, today: LocalDate, selected: LocalDate?, info: DayInfo, onClick: (LocalDate) -> Unit) {
+private fun DayCell(date: LocalDate, today: LocalDate, selected: LocalDate?, info: DayInfo, onClick: (LocalDate) -> Unit, inRange: Boolean = false) {
     val fill = when {
+        inRange -> terra.copy(alpha = 0.20f)
         info.planned -> Color.Transparent
         info.hours != null || date == selected -> sand
         else -> paperBg
@@ -435,7 +475,7 @@ private fun DayCell(date: LocalDate, today: LocalDate, selected: LocalDate?, inf
             .then(if (date == today) Modifier.border(2.dp, terra, CellShape) else Modifier)
             .padding(if (date == today) 2.dp else 0.dp)
             .background(fill, CellShape)
-            .then(if (info.planned) Modifier.dashedBorder(ink) else Modifier.border(2.dp, ink, CellShape))
+            .then(if (info.planned) Modifier.dashedBorder(ink) else Modifier.border(2.dp, borderCol, CellShape))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

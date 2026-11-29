@@ -14,6 +14,7 @@ interface Repository {
     fun additionsFor(month: YearMonth): MonthAdditions
     fun saveAdditions(month: YearMonth, additions: MonthAdditions)
     fun saveShift(shift: Shift)
+    fun saveShifts(shifts: List<Shift>)
     fun deleteShift(id: String)
     fun saveSettings(settings: Settings)
 }

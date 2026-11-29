@@ -12,6 +12,8 @@ data class Shift(
     val startMin: Int,
     val endMin: Int,
     val breakMin: Int = 0,
+    /** Per-shift override; the global Settings.breakPaid only seeds new shifts. */
+    val paidBreak: Boolean = true,
     val planned: Boolean = false,
     val note: String = "",
 ) {
@@ -51,6 +53,8 @@ data class Settings(
     val reduceMotion: Boolean = false,
     /** "system" | "pl" | "en" | "uk" | "ru" — per-app locale, applied through LocaleManager. */
     val appLanguage: String = "system",
+    /** "auto" | "light" | "dark" — UI mode; "auto" follows the system. */
+    val themeMode: String = "auto",
 )
 
 /** Builds the JSON that crosses into Rust. All date math happens here, never in Rust. */
@@ -86,7 +90,7 @@ object MonthRequest {
                 cur = dayBase + segEnd
             }
             // unpaid break shortens the last segment
-            if (!settings.breakPaid && shift.breakMin > 0 && segments.isNotEmpty()) {
+            if (!shift.paidBreak && shift.breakMin > 0 && segments.isNotEmpty()) {
                 val (d, seg) = segments.last()
                 val segStart = seg.getInt("startMin")
                 val segEnd = seg.getInt("endMin")
