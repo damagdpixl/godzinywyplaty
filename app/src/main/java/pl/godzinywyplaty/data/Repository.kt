@@ -11,7 +11,12 @@ interface Repository {
     val shifts: StateFlow<List<Shift>>
     val settings: StateFlow<Settings>
 
+    /** Every row including tombstones — sync pushes them; the UI only ever sees [shifts]. */
+    fun allShifts(): List<Shift> = shifts.value
+
     fun additionsFor(month: YearMonth): MonthAdditions
+    /** Every month with a document — sync pushes them; the UI asks per month. */
+    fun allAdditions(): Map<YearMonth, MonthAdditions>
     fun saveAdditions(month: YearMonth, additions: MonthAdditions)
     fun saveShift(shift: Shift)
     fun saveShifts(shifts: List<Shift>)

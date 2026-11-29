@@ -43,7 +43,7 @@ class MonthWidget : AppWidgetProvider() {
 
     private fun buildViews(context: Context): RemoteViews {
         val month = YearMonth.now()
-        val repo = Repo(context)
+        val repo = Repo.get(context)
         val result = runCatching {
             Calc.month(
                 month.year,

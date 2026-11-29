@@ -137,12 +137,6 @@ fun AddShiftScreen(
                 }
             }
             Spacer(Modifier.height(14.dp))
-            PaperChip(
-                text = stringResource(R.string.add_planned),
-                selected = planned,
-                onClick = { planned = !planned },
-            )
-            Spacer(Modifier.height(14.dp))
             PaperInput(
                 value = note,
                 onValueChange = { note = it },

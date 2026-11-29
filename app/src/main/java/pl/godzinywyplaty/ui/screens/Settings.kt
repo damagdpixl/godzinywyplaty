@@ -21,11 +21,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import pl.godzinywyplaty.R
 import pl.godzinywyplaty.core.Settings
+import pl.godzinywyplaty.ui.components.BtnKind
+import pl.godzinywyplaty.ui.components.PaperButton
 import pl.godzinywyplaty.ui.components.PaperSwitch
 import pl.godzinywyplaty.ui.components.Segmented
 
 @Composable
-fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit) {
+fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccount: () -> Unit = {}) {
     Column(
         Modifier
             .fillMaxSize()
@@ -209,6 +211,16 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit) {
             )
             Spacer(Modifier.height(6.dp))
             Text(stringResource(R.string.set_lang_helper), style = MetaStyle, color = muted)
+        }
+
+        SectionCard(eyebrow = stringResource(R.string.acct_sec)) {
+            Text(stringResource(R.string.acct_set_line), style = MetaStyle, color = muted)
+            Spacer(Modifier.height(12.dp))
+            PaperButton(
+                text = stringResource(R.string.acct_manage),
+                onClick = onOpenAccount,
+                kind = BtnKind.Ghost,
+            )
         }
 
         Spacer(Modifier.height(8.dp))

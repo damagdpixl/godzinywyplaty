@@ -3,7 +3,7 @@
 Wire format for `docs/plan-auth.md`. Server and client are written against this file; changing it means
 changing both sides in the same commit.
 
-Base URL: `https://<host>/api/v1` (dev: `http://10.0.2.2:8080/api/v1` from the emulator).
+Base URL: `https://<host>` (dev: `http://10.0.2.2:8081` from the emulator). The axum routes are at the root; there is no `/api/v1` prefix.
 
 ## Conventions
 

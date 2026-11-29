@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val repo = Repo(applicationContext)
+        val repo = Repo.get(applicationContext)
         AppLocale.apply(this, repo.settings.value.appLanguage)
         Reminder.ensureScheduled(this)
 

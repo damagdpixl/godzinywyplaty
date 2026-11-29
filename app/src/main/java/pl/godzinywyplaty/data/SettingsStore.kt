@@ -7,7 +7,8 @@ import pl.godzinywyplaty.core.Settings
 import java.time.LocalDate
 
 /**
- * Preferences "godziny_settings", one JSON blob under settings_v1.
+ * Preferences "godziny_settings": the payload under settings_v1, its sync stamp beside it under
+ * settings_updated_v1 (kept out of the payload so store, wire and older builds agree).
  * Unknown keys are ignored and missing ones fall back to Settings() defaults,
  * so older and newer builds can read each other's file.
  */
@@ -17,74 +18,87 @@ class SettingsStore(context: Context) {
         .getSharedPreferences("godziny_settings", Context.MODE_PRIVATE)
 
     fun load(): Settings {
-        val d = Settings()
         val o = prefs.getString(KEY, null)
             ?.let { runCatching { JSONObject(it) }.getOrNull() }
-            ?: return d
-        return Settings(
-            rate = o.optString("rate", d.rate),
-            minimumRate = o.optString("minimumRate", d.minimumRate),
-            nightBase = o.optString("nightBase", d.nightBase),
-            nightPercent = o.optString("nightPercent", d.nightPercent),
-            nightFromMin = o.optInt("nightFromMin", d.nightFromMin),
-            nightToMin = o.optInt("nightToMin", d.nightToMin),
-            overtimeDayPercent = o.optString(
-                "overtimeDayPercent",
-                o.optString("overtimeFirst2hPercent", d.overtimeDayPercent),
-            ),
-            overtimeNightPercent = o.optString(
-                "overtimeNightPercent",
-                o.optString("overtimeBeyondPercent", d.overtimeNightPercent),
-            ),
-            sundayPercent = o.optString("sundayPercent", d.sundayPercent),
-            holidayPercent = o.optString("holidayPercent", d.holidayPercent),
-            saturdayFlat = o.optString("saturdayFlat", d.saturdayFlat),
-            breakMinutes = o.optInt("breakMinutes", d.breakMinutes),
-            breakPaid = o.optBoolean("breakPaid", d.breakPaid),
-            ppkPercent = o.optString("ppkPercent", d.ppkPercent),
-            pitUnder26 = o.optBoolean("pitUnder26", d.pitUnder26),
-            pitRate = o.optString("pitRate", d.pitRate),
-            pitRelief = o.optString("pitRelief", d.pitRelief),
-            multisport = o.optString("multisport", d.multisport),
-            holidays = o.optJSONArray("holidays")?.let { arr ->
-                (0 until arr.length()).mapNotNull { i ->
-                    runCatching { LocalDate.parse(arr.optString(i)) }.getOrNull()
-                }.toSet()
-            } ?: d.holidays,
-            reduceMotion = o.optBoolean("reduceMotion", d.reduceMotion),
-            appLanguage = o.optString("appLanguage", d.appLanguage),
-            themeMode = o.optString("themeMode", d.themeMode),
-        )
+            ?: return Settings()
+        var stamp = prefs.getLong(STAMP, 0)
+        if (stamp == 0L) {
+            // A blob from a pre-sync build has no stamp; the stored payload is the current edit.
+            stamp = System.currentTimeMillis()
+            prefs.edit().putLong(STAMP, stamp).apply()
+        }
+        return o.toSettings().copy(updatedAt = stamp)
     }
 
     fun save(s: Settings) {
-        val json = JSONObject()
-            .put("rate", s.rate)
-            .put("minimumRate", s.minimumRate)
-            .put("nightBase", s.nightBase)
-            .put("nightPercent", s.nightPercent)
-            .put("nightFromMin", s.nightFromMin)
-            .put("nightToMin", s.nightToMin)
-            .put("overtimeDayPercent", s.overtimeDayPercent)
-            .put("overtimeNightPercent", s.overtimeNightPercent)
-            .put("sundayPercent", s.sundayPercent)
-            .put("holidayPercent", s.holidayPercent)
-            .put("saturdayFlat", s.saturdayFlat)
-            .put("breakMinutes", s.breakMinutes)
-            .put("breakPaid", s.breakPaid)
-            .put("ppkPercent", s.ppkPercent)
-            .put("pitUnder26", s.pitUnder26)
-            .put("pitRate", s.pitRate)
-            .put("pitRelief", s.pitRelief)
-            .put("multisport", s.multisport)
-            .put("holidays", JSONArray(s.holidays.sorted().map { it.toString() }))
-            .put("reduceMotion", s.reduceMotion)
-            .put("appLanguage", s.appLanguage)
-            .put("themeMode", s.themeMode)
-        prefs.edit().putString(KEY, json.toString()).apply()
+        prefs.edit().putString(KEY, s.toJson().toString()).putLong(STAMP, s.updatedAt).apply()
     }
 
     private companion object {
         const val KEY = "settings_v1"
+        const val STAMP = "settings_updated_v1"
     }
+}
+
+/** The settings payload exactly as stored and sent to /sync; [Settings.updatedAt] is not part of it. */
+internal fun Settings.toJson(): JSONObject = JSONObject()
+    .put("rate", rate)
+    .put("minimumRate", minimumRate)
+    .put("nightBase", nightBase)
+    .put("nightPercent", nightPercent)
+    .put("nightFromMin", nightFromMin)
+    .put("nightToMin", nightToMin)
+    .put("overtimeDayPercent", overtimeDayPercent)
+    .put("overtimeNightPercent", overtimeNightPercent)
+    .put("sundayPercent", sundayPercent)
+    .put("holidayPercent", holidayPercent)
+    .put("saturdayFlat", saturdayFlat)
+    .put("breakMinutes", breakMinutes)
+    .put("breakPaid", breakPaid)
+    .put("ppkPercent", ppkPercent)
+    .put("pitUnder26", pitUnder26)
+    .put("pitRate", pitRate)
+    .put("pitRelief", pitRelief)
+    .put("multisport", multisport)
+    .put("holidays", JSONArray(holidays.sorted().map { it.toString() }))
+    .put("reduceMotion", reduceMotion)
+    .put("appLanguage", appLanguage)
+    .put("themeMode", themeMode)
+
+internal fun JSONObject.toSettings(): Settings {
+    val d = Settings()
+    return Settings(
+        rate = optString("rate", d.rate),
+        minimumRate = optString("minimumRate", d.minimumRate),
+        nightBase = optString("nightBase", d.nightBase),
+        nightPercent = optString("nightPercent", d.nightPercent),
+        nightFromMin = optInt("nightFromMin", d.nightFromMin),
+        nightToMin = optInt("nightToMin", d.nightToMin),
+        overtimeDayPercent = optString(
+            "overtimeDayPercent",
+            optString("overtimeFirst2hPercent", d.overtimeDayPercent),
+        ),
+        overtimeNightPercent = optString(
+            "overtimeNightPercent",
+            optString("overtimeBeyondPercent", d.overtimeNightPercent),
+        ),
+        sundayPercent = optString("sundayPercent", d.sundayPercent),
+        holidayPercent = optString("holidayPercent", d.holidayPercent),
+        saturdayFlat = optString("saturdayFlat", d.saturdayFlat),
+        breakMinutes = optInt("breakMinutes", d.breakMinutes),
+        breakPaid = optBoolean("breakPaid", d.breakPaid),
+        ppkPercent = optString("ppkPercent", d.ppkPercent),
+        pitUnder26 = optBoolean("pitUnder26", d.pitUnder26),
+        pitRate = optString("pitRate", d.pitRate),
+        pitRelief = optString("pitRelief", d.pitRelief),
+        multisport = optString("multisport", d.multisport),
+        holidays = optJSONArray("holidays")?.let { arr ->
+            (0 until arr.length()).mapNotNull { i ->
+                runCatching { LocalDate.parse(arr.optString(i)) }.getOrNull()
+            }.toSet()
+        } ?: d.holidays,
+        reduceMotion = optBoolean("reduceMotion", d.reduceMotion),
+        appLanguage = optString("appLanguage", d.appLanguage),
+        themeMode = optString("themeMode", d.themeMode),
+    )
 }

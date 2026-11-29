@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -57,12 +58,13 @@ import pl.godzinywyplaty.payslip.PayslipOcr
 import pl.godzinywyplaty.payslip.PayslipParser
 import pl.godzinywyplaty.payslip.PayslipScreen
 import pl.godzinywyplaty.payslip.PayslipUiState
+import pl.godzinywyplaty.ui.screens.account.AccountScreen
 import pl.godzinywyplaty.ui.theme.Paper
 import pl.godzinywyplaty.ui.theme.PaperBackground
 import java.time.LocalDate
 import java.time.YearMonth
 
-private enum class Route { Home, Month, Add, Calendar, Settings, Payslip }
+private enum class Route { Home, Month, Add, Calendar, Settings, Account, Payslip }
 
 @Composable
 fun AppNav(
@@ -122,6 +124,8 @@ fun AppNav(
         route = Route.Add
     }
 
+    BackHandler(enabled = route == Route.Account) { route = Route.Settings }
+
     PaperBackground {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) {
@@ -172,7 +176,9 @@ fun AppNav(
                         onBack = { route = Route.Home },
                     )
 
-                    Route.Settings -> SettingsScreen(settings, onSaveSettings)
+                    Route.Settings -> SettingsScreen(settings, onSaveSettings, onOpenAccount = { route = Route.Account })
+
+                    Route.Account -> AccountScreen(shifts = shifts, onBack = { route = Route.Settings })
 
                     Route.Payslip -> PayslipScreen(
                         appResult = result,
@@ -188,7 +194,7 @@ fun AppNav(
                     )
                 }
             }
-            BottomTabs(route) { route = it }
+            if (route != Route.Account) BottomTabs(route) { route = it }
         }
     }
 }

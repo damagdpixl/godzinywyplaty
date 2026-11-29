@@ -1,0 +1,32 @@
+[Unit]
+Description=gw-server (auth + sync API)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gw
+Group=gw
+EnvironmentFile=/etc/gw-server.env
+ExecStart=/usr/local/bin/gw-server
+Restart=always
+RestartSec=2
+
+# Hardening: binary is static, listens on 8081, needs no privileges or writes.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

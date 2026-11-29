@@ -1,17 +1,30 @@
 package pl.godzinywyplaty.data
 
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import pl.godzinywyplaty.core.Shift
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.time.LocalDate
 
 /** filesDir/shifts.json: one JSON array, dates ISO, ids opaque strings owned by the UI. */
 class ShiftStore(private val file: File) {
 
     fun load(): List<Shift> {
-        val arr = runCatching { JSONArray(file.readText()) }.getOrNull() ?: return emptyList()
+        if (!file.exists()) return emptyList()
+        val text = try {
+            file.readText()
+        } catch (e: IOException) {
+            return emptyList()
+        }
+        val arr = try {
+            JSONArray(text)
+        } catch (e: JSONException) {
+            quarantine()
+            return emptyList()
+        }
         val out = ArrayList<Shift>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -26,6 +39,8 @@ class ShiftStore(private val file: File) {
                     paidBreak = o.optBoolean("paidBreak", true),
                     planned = o.optBoolean("planned"),
                     note = o.optString("note"),
+                    updatedAt = o.optLong("updatedAt"),
+                    deleted = o.optBoolean("deleted"),
                 )
             )
         }
@@ -46,9 +61,20 @@ class ShiftStore(private val file: File) {
                     .put("paidBreak", s.paidBreak)
                     .put("planned", s.planned)
                     .put("note", s.note)
+                    .put("updatedAt", s.updatedAt)
+                    .put("deleted", s.deleted)
             )
         }
         return writeAtomic(file, arr.toString())
+    }
+
+    /** A corrupt file must not be overwritten by the next save — keep the only copy for recovery. */
+    private fun quarantine() {
+        runCatching {
+            val bad = File(file.parentFile, file.name + ".bad")
+            bad.delete()
+            if (!file.renameTo(bad)) file.copyTo(bad, overwrite = true)
+        }
     }
 }
 

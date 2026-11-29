@@ -23,72 +23,131 @@ class Repo(context: Context) : Repository {
     private val shiftStore = ShiftStore(File(app.filesDir, "shifts.json"))
     private val settingsStore = SettingsStore(app)
 
-    private val _shifts = MutableStateFlow(shiftStore.load())
+    /** Disk truth: live rows plus tombstones. [_shifts] is the tombstone-free view the UI gets. */
+    @Volatile private var all: List<Shift> = shiftStore.load()
+    private val lock = Any()
+
+    private val _shifts = MutableStateFlow(all.filterNot { it.deleted })
     private val _settings = MutableStateFlow(settingsStore.load())
-    private val additionsByMonth = readAdditions(File(app.filesDir, "additions.json"))
+    private val additionsByMonth = loadAdditions(File(app.filesDir, "additions.json"))
+
+    init {
+        // Last construction wins: a recreated activity's Repo is the one the UI writes through.
+        synchronized(Repo::class.java) { instance = this }
+    }
 
     override val shifts: StateFlow<List<Shift>> = _shifts
     override val settings: StateFlow<Settings> = _settings
+
+    override fun allShifts(): List<Shift> = all
 
     override fun additionsFor(month: YearMonth): MonthAdditions =
         additionsByMonth[month.toString()] ?: MonthAdditions()
 
     override fun saveAdditions(month: YearMonth, additions: MonthAdditions) {
+        val key = month.toString()
+        val current = additionsByMonth[key] ?: MonthAdditions()
         val next = HashMap(additionsByMonth)
-        next[month.toString()] = additions
+        next[key] = additions.copy(
+            updatedAt = docStamp(additions.updatedAt, current.updatedAt, System.currentTimeMillis()),
+        )
         if (writeAdditions(File(app.filesDir, "additions.json"), next)) {
             additionsByMonth.clear()
             additionsByMonth.putAll(next)
         }
     }
 
+    override fun allAdditions(): Map<YearMonth, MonthAdditions> =
+        additionsByMonth.entries.mapNotNull { (key, doc) ->
+            runCatching { YearMonth.parse(key) }.getOrNull()?.let { it to doc }
+        }.toMap()
+
+    /** Single-edit path: the edit is the newest truth, so it always gets a fresh stamp. */
     override fun saveShift(shift: Shift) {
-        commit(_shifts.value.filterNot { it.id == shift.id } + shift)
+        upsert(listOf(shift.copy(updatedAt = System.currentTimeMillis())))
     }
 
-    /** One atomic write for a whole batch: replace by id, append the rest. */
+    /** Batch upsert; rows already stamped (sync) keep their stamp, unstamped (UI) ones get now. */
     override fun saveShifts(shifts: List<Shift>) {
         if (shifts.isEmpty()) return
-        val incoming = shifts.associateBy { it.id }
-        commit(_shifts.value.filterNot { it.id in incoming } + incoming.values)
+        val now = System.currentTimeMillis()
+        upsert(shifts.map { if (it.updatedAt > 0) it else it.copy(updatedAt = now) })
     }
 
+    /** Tombstone, not row removal: a pull from another device must not resurrect the shift. */
     override fun deleteShift(id: String) {
-        commit(_shifts.value.filterNot { it.id == id })
+        synchronized(lock) {
+            val existing = all.firstOrNull { it.id == id } ?: return
+            write(all.map { if (it.id == id) existing.copy(updatedAt = System.currentTimeMillis(), deleted = true) else it })
+        }
     }
 
     override fun saveSettings(settings: Settings) {
-        settingsStore.save(settings)
-        _settings.value = settings
+        val next = settings.copy(
+            updatedAt = docStamp(settings.updatedAt, _settings.value.updatedAt, System.currentTimeMillis()),
+        )
+        settingsStore.save(next)
+        _settings.value = next
     }
 
-    private fun commit(next: List<Shift>) {
+    private fun upsert(incoming: List<Shift>) = synchronized(lock) {
+        val byId = LinkedHashMap<String, Shift>(all.size + incoming.size)
+        all.forEach { byId[it.id] = it }
+        incoming.forEach { byId[it.id] = it }
+        write(byId.values.toList())
+    }
+
+    private fun write(next: List<Shift>) {
         val sorted = next.sortedWith(SHIFT_ORDER)
-        if (shiftStore.save(sorted)) _shifts.value = sorted
+        if (shiftStore.save(sorted)) {
+            all = sorted
+            _shifts.value = sorted.filterNot { it.deleted }
+        }
+    }
+
+    companion object {
+        @Volatile private var instance: Repo? = null
+
+        /** One writer per process (council non-negotiable); sync must reuse the app's Repo. */
+        fun get(context: Context): Repo = instance ?: synchronized(Repo::class.java) {
+            instance ?: Repo(context).also { instance = it }
+        }
     }
 }
 
-internal fun readAdditions(file: File): MutableMap<String, MonthAdditions> {
+/** A pulled document keeps its newer stamp; an equal or older stamp is a local edit and gets [now]. */
+internal fun docStamp(incoming: Long, current: Long, now: Long): Long = if (incoming > current) incoming else now
+
+internal fun loadAdditions(file: File): MutableMap<String, MonthAdditions> {
     val out = HashMap<String, MonthAdditions>()
     val root = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return out
     for (key in root.keys()) {
         val o = root.optJSONObject(key) ?: continue
-        out[key] = MonthAdditions(
-            bonuses = o.optJSONArray("bonuses").named(),
-            extras = o.optJSONArray("extras").extras(),
-            deductions = o.optJSONArray("deductions").named(),
-        )
+        out[key] = o.toMonthAdditions().copy(updatedAt = o.optLong("updatedAt"))
+    }
+    // Pre-sync installs stored documents without a stamp; stamp them once so they upload.
+    val now = System.currentTimeMillis()
+    val stale = out.filterValues { it.updatedAt == 0L }.keys
+    if (stale.isNotEmpty()) {
+        stale.forEach { out[it] = out.getValue(it).copy(updatedAt = now) }
+        writeAdditions(file, out)
     }
     return out
 }
 
 internal fun writeAdditions(file: File, map: Map<String, MonthAdditions>): Boolean =
-    writeAtomic(file, JSONObject(map.mapValues { (_, a) -> a.toJson() }).toString())
+    writeAtomic(file, JSONObject(map.mapValues { (_, a) -> a.toJson().put("updatedAt", a.updatedAt) }).toString())
 
-private fun MonthAdditions.toJson(): JSONObject = JSONObject()
+internal fun MonthAdditions.toJson(): JSONObject = JSONObject()
     .put("bonuses", JSONArray(bonuses.map { it.toJson() }))
     .put("extras", JSONArray(extras.map { it.toJson() }))
     .put("deductions", JSONArray(deductions.map { it.toJson() }))
+
+internal fun JSONObject.toMonthAdditions(): MonthAdditions = MonthAdditions(
+    bonuses = optJSONArray("bonuses").named(),
+    extras = optJSONArray("extras").extras(),
+    deductions = optJSONArray("deductions").named(),
+)
 
 private fun NamedAmount.toJson(): JSONObject = JSONObject().put("name", name).put("amount", amount)
 

@@ -1,8 +1,10 @@
 # HANDOFF — email + password accounts for GodzinyWyplaty
 
-**Status: not implemented.** The app is offline-first and has no login, registration, server or token
-store. This document is the build brief for the account system; the product reasoning and the first
-schema sketch live in `docs/ROADMAP.md` §2.0 — read that first, this file is the execution plan.
+**Status: implemented, not shipped or verified end to end.** The server in `server/` passes its tests
+and the Android auth/sync code has JVM tests, but no emulator run has gone through — the app's
+`/api/v1` base path does not match the router (see §9). There is no production host and no email
+delivery: the dev server prints the verification code to its log. Export is not implemented. §9 maps
+each endpoint to the code that now exists.
 
 Hard constraint from the owner: **email + password only.** No OAuth, no Google/Apple sign-in, no magic
 links, no phone numbers.
@@ -16,8 +18,10 @@ links, no phone numbers.
 | domain models (`Shift`, `Settings`, `MonthAdditions`) | `app/.../core/MonthRequest.kt` | done |
 | storage: atomic JSON files + SharedPreferences | `app/.../data/{ShiftStore,SettingsStore,Repo}.kt` | done, no user field |
 | payroll engine | `core/src/*.rs` + JNI | done, 24 tests |
-| screens / nav | `app/.../ui/screens/*` | done, no auth gate |
-| roadmap sketch | `docs/ROADMAP.md` §2.0 | blueprint only |
+| screens / nav | `app/.../ui/screens/*` | done; Account sits under Settings, not a gate |
+| server: auth + sync, Postgres | `server/` | done, dev only (see §9) |
+| Android auth + sync | `app/.../auth/*`, `ui/screens/account/AccountScreen.kt` | done, JVM tests only; no emulator run (§9) |
+| roadmap sketch | `docs/ROADMAP.md` §2.0 | superseded by `docs/plan-auth.md` status |
 
 Consequences to design around: shifts are keyed by `id` only, the file is the single source of truth,
 and there is no clock or server the client trusts.
@@ -111,13 +115,14 @@ e-mail**, plus a "Konto" section in Settings showing `email`, "Wyloguj", "Usuń 
   and on network regained. Failures are silent, queued, retried with backoff.
 - **Conflict**: last-write-wins per shift by `updated_at`; deletions are tombstones, never hard deletes
   from the server until 30 days pass.
-- **Logout** wipes tokens + family, keeps local shifts. **Delete account** wipes local data after the
-  server confirms.
+- **Logout** wipes tokens + family, keeps local shifts. **Delete account** removes the server copy
+  and all sessions; the shifts on the phone stay.
 
 ## 5. Rollout
 
 1. v1.3.0 — server + register/login/refresh/logout behind a Settings entry; nothing forces the gate.
-2. v1.3.1 — `/sync` push/pull with tombstones; export/delete.
+2. v1.3.1 — `/sync` push/pull with tombstones; export/delete. (Sync and delete are in this build;
+   export is not.)
 3. v2.0 — optional: multiple devices, "sign in on a new phone" restore.
 
 Do not ship the login screen as a blocking gate before `/sync` exists — an account with nothing to sync
@@ -130,7 +135,7 @@ is a worse product than no account.
 - Client: unit tests for the refresh mutex and the tombstone merge; instrumented test that kills the
   process mid-save and restores tokens from Keystore.
 - E2E on the emulator: register → verify → login → add shift → airplane mode → add shift → online →
-  both shifts present; logout; delete account → server rows gone, local file gone.
+  both shifts present; logout; delete account → server rows gone, local shifts kept.
 
 ## 7. Open decisions
 
@@ -143,3 +148,38 @@ is a worse product than no account.
 
 `council` (hosting decision), `security-review` (auth surface), `android-windows-host` (build/emulator),
 `m_dev_regression_smoke` (smoke suite for the auth screens).
+
+## 9. Implemented (2026-11-29)
+
+| endpoint | file | notes |
+|---|---|---|
+| `POST /auth/register` | `server/src/auth/handlers.rs::register` | `202 {"status":"pending_verification"}` always; inserts a `verify` code and prints it via `dev_mail` |
+| `POST /auth/verify` | `handlers.rs::verify` | token `<email>:<code>`; `204`, idempotent |
+| `POST /auth/login` | `handlers.rs::login` | `401 invalid_credentials`, `403 not_verified`; returns `{access, refresh, expires_in, user}` |
+| `POST /auth/refresh` | `handlers.rs::refresh` | rotates; a replay outside the 60 s grace revokes the family |
+| `POST /auth/logout` | `handlers.rs::logout` | revokes the family; `204` even for an unknown token |
+| `POST /auth/reset/request` | `handlers.rs::reset_request` | `202` always; one live `reset` code per user |
+| `POST /auth/reset/confirm` | `handlers.rs::reset_confirm` | token `<email>:<code>`; revokes every family |
+| `GET /me` | `handlers.rs::me` | bearer access token |
+| `DELETE /account` | `handlers.rs::delete_account` | hard delete; FK cascade clears shifts, settings, additions and tokens; writes `erasure_log(user_id)` |
+| `GET /sync?since=` / `PUT /sync` | `server/src/sync/handlers.rs::{pull,push}` | shifts, settings, month additions; `server_seq` cursor, tombstones, last-write-wins |
+| routes | `server/src/auth/mod.rs`, `server/src/sync/mod.rs`, `server/src/lib.rs` | server paths have **no** `/api/v1` prefix; `/health` is at the root too |
+| JWT / refresh / codes | `server/src/auth/tokens.rs` | HS256 access 15 min, refresh 30 days, code 6 digits / 15 min / 5 attempts, stored as `sha256(user_id:code)` |
+| rate limiting | `server/src/auth/ratelimit.rs` | Postgres `auth_attempts`: 5 logins / 15 min (IP and e-mail), 3 resets / h, 10 registers / h |
+| migrations | `server/migrations/0001_auth.sql`, `0002_sync.sql` | `users`, `refresh_tokens`, `email_tokens`, `auth_attempts`, `erasure_log`, `shifts`, `user_settings`, `month_additions` |
+| Android client | `app/.../auth/{AuthApi,AuthClient,TokenStore,SyncEngine}.kt`, `ui/screens/account/AccountScreen.kt` | Account under Settings; manual sync; shifts only (settings/additions ignored on pull) |
+
+**Code wire format.** The verification and reset message carries `<email>:<six-digit code>`, not an
+opaque token. The user types only the digits; `AuthClient.codeToken()` rebuilds `"<email>:<code>"` from
+the address being verified or the signed-in user, and the server splits on the last `:`
+(`parse_code_token`) before hashing. Codes live 15 minutes; verify is idempotent, reset is single-use;
+both allow 5 wrong attempts. The dev server does not send mail: `dev_mail()` prints
+`[gw-mail] verify code for <email>: <code>` (or `reset`) to stdout, so copy the code from the
+`cargo run` terminal. `docker compose` still starts Mailpit, but nothing speaks SMTP to it yet.
+
+**Known gap.** `AUTH_BASE_URL` is `http://10.0.2.2:8081/api/v1` while the axum router serves `/auth/*`
+and `/sync` at the root. Until the prefix is aligned, a proxy must strip `/api/v1`, or the app must be
+rebuilt with the root URL. `GET /account/export` from §3 is not implemented. Password reset from a
+signed-out screen is also broken: `AuthClient.codeToken()` only has an e-mail from `pendingEmail` or a
+signed-in session, and the reset screen keeps its address in UI state, so `/auth/reset/confirm` gets a
+bare code. Needs a small client fix; the server side is complete.

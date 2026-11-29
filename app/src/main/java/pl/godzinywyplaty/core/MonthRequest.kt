@@ -16,6 +16,10 @@ data class Shift(
     val paidBreak: Boolean = true,
     val planned: Boolean = false,
     val note: String = "",
+    /** Client ms since epoch; conflict tiebreaker for sync. 0 = never stamped. */
+    val updatedAt: Long = 0,
+    /** Tombstone: keeps a pulled row from resurrecting a shift deleted here. */
+    val deleted: Boolean = false,
 ) {
     /** Minutes actually worked, break included or not — decided by Settings.breakPaid at calc time. */
     val overnight: Boolean get() = endMin <= startMin
@@ -28,6 +32,8 @@ data class MonthAdditions(
     val bonuses: List<NamedAmount> = emptyList(),
     val extras: List<ExtraAmount> = emptyList(),
     val deductions: List<NamedAmount> = emptyList(),
+    /** Client ms of the last local edit or applied server doc; never part of the payload. */
+    val updatedAt: Long = 0,
 )
 
 data class Settings(
@@ -57,6 +63,8 @@ data class Settings(
     val appLanguage: String = "system",
     /** "auto" | "light" | "dark" — UI mode; "auto" follows the system. */
     val themeMode: String = "auto",
+    /** Client ms of the last local edit or applied server doc; kept out of the settings payload. */
+    val updatedAt: Long = 0,
 )
 
 /** Builds the JSON that crosses into Rust. All date math happens here, never in Rust. */

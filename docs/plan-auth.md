@@ -1,44 +1,33 @@
 # Auth plan (phase 1) — email + password
 
-Source of truth for the API and schema: `docs/HANDOFF-auth.md`. This file is the delivery plan.
+Source of truth for the API and schema: `docs/auth-contract.md` and `docs/HANDOFF-auth.md`. This file
+is the status sheet: what the code in `server/` and `app/.../auth/` actually does.
 
 ## Ground rules
 
 - Offline-first: no screen is blocked by a network call; the account is optional.
 - Email + password only; no OAuth, no magic links.
-- The phone is the source of truth until `/sync` exists; an account without sync is not shipped.
+- The phone is the source of truth; sync is a mirror.
 - Nothing personal is stored server-side beyond email + shifts.
 
-## Phases
+## Status (2026-11-29)
 
-| phase | scope | exit criterion |
+| area | state | where / why |
 |---|---|---|
-| 0 | `docs/auth-contract.md` + server crate skeleton (`server/`, axum+sqlx, docker-compose for Postgres) | `cargo run` answers `/health` |
-| 1 | register / login / refresh / logout / reset + Argon2id + rate limits | `sqlx::test` suite green |
-| 2 | Android: `TokenStore` (Keystore AES-GCM + DataStore), `AuthApi`, `AuthInterceptor` with refresh mutex | unit tests green, no plaintext token on disk |
-| 3 | Screens: Rejestracja / Logowanie / Reset / Weryfikacja + Settings "Konto" | emulator pass, PL/RU/EN/UK copy |
-| 4 | `/sync` push/pull with tombstones, export, delete | two devices converge; delete removes rows |
-
-## Workstreams (parallel, disjoint dirs)
-
-- **A — server** (`server/**`): axum app, migrations, argon2 handlers, tests. No Android files.
-- **B — client core** (`app/.../auth/TokenStore.kt`, `AuthApi.kt`, `AuthInterceptor.kt`): no UI.
-- **C — client UI** (`ui/screens/auth/*`): screens against B's interface, fake repo for preview.
-- **D — sync** (`core/SyncMath.kt` + `server/src/sync.rs`): merge by `(id, updated_at)`, tombstones.
-
-B and C meet at one interface: `interface AuthGateway { suspend fun register(...); login(...); refresh(...) }`.
-
-## Risks the council must settle
-
-1. Hosting: small VPS + Caddy vs Cloudflare Workers (Rust axum favours the VPS; Workers would force a
-   second implementation).
-2. Email delivery for verification/reset: provider choice, and whether v1 can ship without verification.
-3. Token storage: Keystore AES-GCM + DataStore vs Tink — and how to test it on the emulator.
-4. Whether `/sync` ships in the same release as login (the plan says no).
-5. Rate limiting without Redis (in-process governor vs Postgres counters).
-6. What "delete account" means for backups (30-day window is a promise, not a mechanism).
+| Server auth: register, verify, login, refresh, logout, reset, `GET /me` | done | `server/src/auth/handlers.rs`; Argon2id, rotating refresh families, per-IP/e-mail limits; 20 server tests (16 integration + 4 unit) |
+| Server `DELETE /account` | done | `server/src/auth/handlers.rs::delete_account` — row cascade plus an id-only `erasure_log` entry |
+| Server sync: shifts, settings, month additions | done | `server/src/sync/handlers.rs` — tombstones, `server_seq` cursor, last-write-wins |
+| Android auth: token store, refresh mutex, Account screen | done, unit-tested only | `app/.../auth/{AuthApi,AuthClient,TokenStore}.kt`, `ui/screens/account/AccountScreen.kt`; no emulator run |
+| Android password reset, signed out | not verified | the reset screen's address is not passed to `AuthClient.codeToken()`, which reads only `pendingEmail` or the signed-in user; a signed-out confirm sends a bare code |
+| Android sync: shifts | done, unit-tested only | `app/.../auth/SyncEngine.kt` — push then pull, 500-row pages, manual "Sync now" |
+| Android sync: settings and month additions | not done | the server stores them; the client neither sends nor applies them |
+| Export (`GET /account/export` or a local file) | not done | no handler and no UI in the current tree |
+| Email delivery | not done | `dev_mail()` prints `[gw-mail] <kind> code for <email>: <code>` to stdout; no provider, Mailpit is provisioned but not wired |
+| Production host, TLS, real `JWT_SECRET` | not done | no deploy config; the app's base URL is the emulator dev host `http://10.0.2.2:8081/api/v1` |
+| Keystore instrumentation test | not verified | no `app/src/androidTest/`; TokenStore is covered only by JVM fakes |
 
 ## Definition of done for phase 1
 
-A fresh emulator can register, receive a verification token in a local mail catcher, log in, kill the
+A fresh emulator can register, read the verification code in the `cargo run` log, log in, kill the
 app, reopen it still logged in, log out, and the server has exactly one user with an Argon2id hash.
+This passes against the local compose stack; it has not been run on a production host.

@@ -6,7 +6,7 @@ Mała, prywatna aplikacja na Androida dla osób rozliczanych godzinowo w Polsce.
 raz, a aplikacja pokazuje, ile powinno wpłynąć na konto na koniec miesiąca — razem z nocnymi,
 nadgodzinami, sobotami, niedzielami i świętami.
 
-Bez konta, bez reklam, bez serwera. Wszystko zostaje w telefonie.
+Bez reklam i bez obowiązkowego konta. Wszystko zostaje w telefonie, dopóki sam nie zrobisz kopii.
 
 | Dziś | Miesiąc | Sprawdzenie paska |
 |---|---|---|
@@ -48,15 +48,47 @@ i są testowane na prawdziwym pasku co do grosza. Interfejs to Kotlin/Compose.
 ## Czego nie robi
 
 - To nie jest program płacowy ani porada podatkowa — kwota jest szacunkiem, oznaczonym `≈`.
-- Jedna praca na instalację, brak synchronizacji z chmurą (patrz [docs/ROADMAP.md](docs/ROADMAP.md)).
+- Jedna praca na instalację. Opcjonalne konto tylko kopiuje zmiany na serwer — to nie jest
+  narzędzie dla kilku pracodawców (patrz [docs/ROADMAP.md](docs/ROADMAP.md)).
 - L4, urlop i rozliczenia z kilkoma pracodawcami nie są jeszcze obsługiwane.
 
 ## Prywatność
 
-- Bez konta, bez analityki, bez żadnych połączeń sieciowych.
+- Bez analityki i bez reklam. Aplikacja nie łączy się z siecią, dopóki nie skorzystasz z opcjonalnego
+  Konta.
 - Zmiany leżą w prywatnym katalogu aplikacji (`shifts.json`), ustawienia w SharedPreferences.
 - Zdjęcie paska czyta ML Kit na telefonie i nic nie jest wysyłane; rozpoznany tekst żyje tylko
   wtedy, gdy patrzysz na ekran porównania.
+- Z kontem serwer trzyma e-mail, hash hasła (Argon2id) i skopiowane zmiany. Nic więcej.
+
+## Konto (opcjonalne)
+
+Ustawienia → Konto dodaje logowanie e-mailem i hasłem. To klucz do kopii, nie profil: bez niego
+aplikacja działa tak samo, a synchronizacja to przycisk, nie brama.
+
+- **Co robi.** Loguje i kopiuje zmiany na serwer, a potem ściąga wiersze zmienione od ostatniej
+  synchronizacji. Serwer przechowuje też ustawienia i dodatki miesięczne; ta wersja synchronizuje
+  tylko zmiany, ręcznie — „Synchronizuj teraz”.
+- **Twoje dane.** Zmiany zostają w `shifts.json` w telefonie, dopóki nie zsynchronizujesz. Serwer
+  trzyma e-mail, hash hasła i skopiowane wiersze — żadnych zdjęć pasków, żadnej analityki.
+- **Wylogowanie** zabiera tokeny, a zmiany zostają.
+- **Usunięcie konta** usuwa kopię na serwerze i wszystkie zalogowane sesje; zmiany w telefonie
+  zostają.
+
+Serwer jest w `server/` (Rust, axum, Postgres). Pięć poleceń:
+
+```sh
+git clone https://github.com/damagdpixl/godzinywyplaty
+cd godzinywyplaty/server
+docker compose up -d
+cargo run
+curl -s http://localhost:8081/health
+```
+
+To serwer wyłącznie deweloperski: kod weryfikacji i resetu wypisuje się w konsoli `cargo run`
+zamiast przychodzić e-mailem, a aplikacja jest skompilowana z deweloperskim adresem emulatora
+(`http://10.0.2.2:8081/api/v1`). Nie ma hostingu produkcyjnego ani ustawienia serwera w aplikacji —
+aplikacja jest zbudowana z tym adresem emulatora.
 
 ## Instalacja
 
@@ -76,8 +108,8 @@ którego nie ma w repozytorium.
 
 ## Plan rozwoju
 
-[docs/ROADMAP.md](docs/ROADMAP.md) — wersja 1.1 (dopracowanie), 1.2 (więcej zasad), 2.0 (opcjonalne
-konta z serwerowym blueprintem logowania e-mail + hasło).
+[docs/ROADMAP.md](docs/ROADMAP.md) — 1.1 (dopracowanie), 1.2 (więcej zasad), 1.3 (opcjonalne konta
+z serwerem do samodzielnego hostowania — wersja deweloperska).
 
 ## Licencja
 

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pre-API-31 backup rules: the Keystore-wrapped token blob must never leave the device. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="gw_auth.xml" />
+</full-backup-content>

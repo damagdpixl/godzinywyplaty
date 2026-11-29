@@ -6,7 +6,7 @@ A small, private Android app for people who are paid by the hour in Poland. You 
 shift once, and the app tells you what should land on your account at the end of the month — nights,
 overtime, Saturdays, Sundays and holidays included.
 
-No account, no ads, no server. Everything stays on the phone.
+No ads and no account required. Everything stays on the phone until you optionally back it up.
 
 | Today | Month | Payslip check |
 |---|---|---|
@@ -49,15 +49,47 @@ against a real payslip to the grosz. The interface is Kotlin/Compose.
 ## What it does not do
 
 - It is not payroll software and not tax advice — the number is an estimate, marked `≈`.
-- One job per install, no cloud sync (see [docs/ROADMAP.md](docs/ROADMAP.md)).
+- One job per install. The optional account only mirrors shifts to a server — it is not a tool for
+  several employers (see [docs/ROADMAP.md](docs/ROADMAP.md)).
 - Sick leave, holiday leave and multi-employer settlements are not modelled yet.
 
 ## Privacy
 
-- No account, no analytics, no network calls at all.
+- No analytics and no ads. The app makes no network requests unless you use the optional account.
 - Shifts live in the app's private storage (`shifts.json`) and the settings in SharedPreferences.
 - A payslip photo is read on the device by ML Kit and never uploaded; the recognised text is only
   kept while you look at the comparison screen.
+- With an account, the server stores the e-mail, an Argon2id hash of the password and the synced
+  shifts. Nothing else.
+
+## Account (optional)
+
+Settings → Account adds sign-in with an e-mail and a password. It is a backup key, not a profile: the
+app works the same without it, and syncing is a button, not a gate.
+
+- **What it does.** Signs you in, copies shifts to the server and pulls back rows changed since the
+  last sync. The server also stores settings and month additions; this build syncs shifts only, and
+  sync is manual — "Sync now".
+- **Your data.** Shifts stay in `shifts.json` on the phone until you sync. The server holds the
+  e-mail, the password hash and the synced rows — no payslip photos, no analytics.
+- **Logging out** drops the tokens and keeps the shifts.
+- **Deleting the account** erases the server copy and every signed-in session; the shifts on the
+  phone stay.
+
+The server is in `server/` (Rust, axum, Postgres). Five commands:
+
+```sh
+git clone https://github.com/damagdpixl/godzinywyplaty
+cd godzinywyplaty/server
+docker compose up -d
+cargo run
+curl -s http://localhost:8081/health
+```
+
+This is a development server only: the verification and reset code is printed in the `cargo run`
+output instead of being e-mailed, and the app is compiled with the emulator's dev host
+(`http://10.0.2.2:8081/api/v1`). There is no production host and no in-app server setting yet — the
+app is built with that emulator address.
 
 ## Install
 
@@ -77,8 +109,8 @@ keystore that is not in the repository.
 
 ## Roadmap
 
-[docs/ROADMAP.md](docs/ROADMAP.md) — v1.1 polish, v1.2 more pay rules, v2.0 optional accounts with a
-server-side blueprint for email + password login.
+[docs/ROADMAP.md](docs/ROADMAP.md) — v1.1 polish, v1.2 more pay rules, v1.3 optional accounts with a
+self-hosted server (development build).
 
 ## License
 

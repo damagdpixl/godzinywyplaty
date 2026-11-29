@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -261,6 +262,8 @@ fun PaperInput(
     keyboard: KeyboardType = KeyboardType.Text,
     suffix: String? = null,
     singleLine: Boolean = true,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -311,6 +314,7 @@ fun PaperInput(
             ),
             keyboardOptions = KeyboardOptions(keyboardType = keyboard),
             singleLine = singleLine,
+            visualTransformation = visualTransformation,
             interactionSource = interaction,
             cursorBrush = SolidColor(Paper.Ink),
             decorationBox = { inner ->
@@ -324,6 +328,10 @@ fun PaperInput(
                     Box(Modifier.weight(1f)) { inner() }
                     if (suffix != null) {
                         Text(suffix, style = MaterialTheme.typography.bodyMedium, color = Paper.Muted)
+                    }
+                    if (trailing != null) {
+                        Spacer(Modifier.width(4.dp))
+                        trailing()
                     }
                 }
             },

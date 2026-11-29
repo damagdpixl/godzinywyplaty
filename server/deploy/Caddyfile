@@ -1,0 +1,7 @@
+{$GW_DOMAIN:gw.example.com} {
+	encode zstd gzip
+
+	# Liveness: proxied untouched so uptime checks hit the app, not a cache.
+	reverse_proxy /health 127.0.0.1:8081
+	reverse_proxy 127.0.0.1:8081
+}
