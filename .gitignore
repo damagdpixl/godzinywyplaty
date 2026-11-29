@@ -13,3 +13,4 @@ local.properties
 *.log
 dist/
 docs/council/
+HANDOFF-*.md

@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GodzinyWyplaty — UI lab</title>
+<style>
+  :root{
+    --bg:#F6F1E7; --card:#FFFAF0; --sand:#E8DFCC; --ink:#22252A; --muted:#565A50; --dim:#6B6F63;
+    --terra:#C4643F; --terra-ink:#A9502C; --sage:#6B7F5E; --sage-dk:#4F6044;
+    --shadow:10px 10px 0 var(--ink); --r:3px;
+  }
+  [data-theme="dark"]{
+    --bg:#17181C; --card:#23252B; --sand:#2C2F36; --ink:#F2EFE6; --muted:#B9B4A8; --dim:#8A857A;
+    --terra:#D97B52; --terra-ink:#C4643F; --sage:#8FA07C; --sage-dk:#6B7F5E;
+    --shadow:10px 10px 0 #0B0C0F;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:-apple-system,"Segoe UI",Roboto,sans-serif;
+       background-image:radial-gradient(color-mix(in srgb,var(--ink) 8%,transparent) 1px,transparent 1.2px);
+       background-size:22px 22px}
+  .wrap{max-width:900px;margin:0 auto;padding:28px 22px 60px}
+  h1{font-size:30px;letter-spacing:-.03em;margin:0 0 6px;font-weight:900}
+  h2{font-size:15px;text-transform:uppercase;letter-spacing:.1em;margin:34px 0 12px;color:var(--muted)}
+  .lede{color:var(--muted);font-size:13.5px;line-height:1.55;margin:0 0 14px}
+  .card{background:var(--card);border:2px solid var(--ink);border-radius:var(--r);box-shadow:var(--shadow);padding:16px}
+  .row{display:flex;gap:22px;flex-wrap:wrap;align-items:center}
+  .col{display:flex;flex-direction:column;gap:10px}
+  .cap{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);font-weight:700}
+  .note{font-size:12.5px;color:var(--muted);line-height:1.5;margin:8px 0 0}
+  .theme-switch{display:inline-flex;gap:8px;border:2px solid var(--ink);border-radius:2px;padding:6px;
+                background:var(--card);font-weight:800;font-size:13px}
+  .theme-switch button{border:0;background:transparent;color:var(--muted);font:800 13px system-ui;padding:6px 10px;border-radius:2px;cursor:pointer}
+  .theme-switch button.on{background:var(--ink);color:var(--card)}
+
+  /* ---------- wheel time picker ---------- */
+  .wheel{position:relative;display:flex;align-items:center;gap:6px;height:190px;width:200px;
+         border:2px solid var(--ink);border-radius:var(--r);background:var(--card);overflow:hidden;box-shadow:5px 5px 0 var(--ink)}
+  .wheel::before,.wheel::after{content:"";position:absolute;left:0;right:0;height:54px;pointer-events:none;z-index:2;
+        background:linear-gradient(var(--card),transparent);}
+  .wheel::before{top:0}.wheel::after{bottom:0;transform:rotate(180deg)}
+  .wheel .band{position:absolute;left:6px;right:6px;top:50%;transform:translateY(-50%);height:46px;
+        border:2px solid var(--ink);border-radius:2px;background:color-mix(in srgb,var(--terra) 14%,transparent);z-index:1}
+  .col-wheel{flex:1;height:100%;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;position:relative;z-index:3}
+  .col-wheel::-webkit-scrollbar{display:none}
+  .col-wheel .item{height:46px;display:grid;place-items:center;scroll-snap-align:center;
+        font:900 26px/1 system-ui;color:var(--dim);transition:color .12s, transform .12s}
+  .col-wheel .item.sel{color:var(--ink)}
+  .sep{font:900 26px/1 system-ui;color:var(--muted);z-index:3}
+  .wheel.flat{box-shadow:none}
+  .wheel.round{border-radius:12px}.wheel.round::before,.wheel.round::after{display:none}
+
+  /* ---------- switches A/B/C ---------- */
+  .sw{position:relative;display:inline-flex;align-items:center;width:60px;height:34px;cursor:pointer;border:0;background:none;padding:0}
+  .sw .track{position:absolute;inset:0;border:2px solid var(--ink);border-radius:2px;background:var(--sand)}
+  .sw .knob{position:absolute;top:2px;left:2px;width:28px;height:26px;border:2px solid var(--ink);border-radius:2px;
+            background:var(--card);transition:translate .18s cubic-bezier(.34,1.56,.64,1), background .18s}
+  .sw[aria-checked="true"] .track{background:var(--terra-ink)}
+  .sw[aria-checked="true"] .knob{translate:26px 0}
+  .sw.pixel .track{border-radius:0}
+  .sw.pixel .knob{border-radius:0;box-shadow:3px 3px 0 var(--ink)}
+  .sw.pixel[aria-checked="true"] .track{background:repeating-linear-gradient(90deg,var(--sage-dk) 0 8px,var(--sage) 8px 16px)}
+  .sw.min .track{background:var(--sand);border-width:0}
+  .sw.min .knob{border-width:0;background:var(--ink);border-radius:999px}
+  .sw.min[aria-checked="true"] .track{background:var(--sage-dk)}
+  .sw.min[aria-checked="true"] .knob{background:var(--card)}
+
+  /* ---------- segmented ---------- */
+  .seg{position:relative;display:inline-flex;border:2px solid var(--ink);border-radius:2px;background:var(--card);
+       padding:4px;gap:4px;box-shadow:4px 4px 0 var(--ink)}
+  .seg button{position:relative;z-index:1;border:0;background:transparent;padding:8px 14px;border-radius:2px;
+       font:800 13.5px system-ui;color:var(--muted);cursor:pointer}
+  .seg button.on{color:var(--card)}
+  .seg .island{position:absolute;top:4px;bottom:4px;left:4px;background:var(--terra-ink);border-radius:2px;
+       transition:translate .22s cubic-bezier(.34,1.56,.64,1), width .22s cubic-bezier(.34,1.56,.64,1)}
+  .seg.underline{box-shadow:none;border:0;border-bottom:2px solid var(--ink);border-radius:0;padding:0 0 6px;gap:18px}
+  .seg.underline .island{top:auto;bottom:-2px;height:3px;border-radius:0;background:var(--terra-ink)}
+  .seg.underline button.on{color:var(--ink)}
+
+  /* ---------- buttons (Voxybuns-ish, square) ---------- */
+  .btnx{position:relative;border:2px solid var(--ink);border-radius:3px;background:var(--ink);padding:0;cursor:pointer;
+        box-shadow:5px 5px 0 var(--ink);min-height:50px}
+  .btnx span{display:flex;align-items:center;justify-content:center;gap:8px;padding:0 20px;min-height:46px;
+        background:var(--card);color:var(--ink);font:900 15.5px system-ui;border-radius:1px;
+        translate:-2px -2px;transition:translate .09s cubic-bezier(.2,.8,.2,1)}
+  .btnx:active span{translate:2px 2px}
+  .btnx.primary{background:var(--ink)}.btnx.primary span{background:var(--terra-ink);color:#FFFAF0}
+  .btnx.ghost span{background:var(--card)}
+  .btnx.sq{border-radius:0}.btnx.sq span{border-radius:0}
+  .btnx.small{min-height:42px}.btnx.small span{min-height:38px;font-size:14px;padding:0 14px}
+  .btnx.icon{width:50px}.btnx.icon span{width:46px;padding:0;font-size:18px}
+
+  /* ---------- tabs ---------- */
+  .tabs{display:flex;gap:6px;background:var(--bg);border-top:2px solid var(--ink);padding:8px 6px}
+  .tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+       min-height:52px;background:var(--card);border:2px solid var(--ink);border-radius:3px;
+       box-shadow:0 3px 0 var(--ink);font-weight:800;color:var(--ink);cursor:pointer}
+  .tab.on{background:var(--sage-dk);color:var(--card);translate:0 -3px;box-shadow:0 6px 0 var(--ink)}
+  .tab .i{font-size:17px}
+  .tab.t13{font-size:13.5px}.tab.t14{font-size:14px}.tab.t15{font-size:15px}
+
+  /* ---------- inputs ---------- */
+  .inp{border:2px solid var(--ink);border-radius:3px;background:var(--bg);padding:12px 14px;min-width:150px;
+       box-shadow:inset 3px 3px 0 color-mix(in srgb,var(--ink) 8%,transparent)}
+  .inp.med{font:500 17px system-ui}
+  .inp.black{font:900 17px system-ui}
+  .inp.mono{font:700 17px ui-monospace,Consolas,monospace}
+  .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);font-weight:700;margin-bottom:4px}
+
+  /* ---------- sheet ---------- */
+  .sheet{background:var(--card);border:2px solid var(--ink);border-radius:8px 8px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.18);padding:16px}
+  .days{display:flex;gap:6px;flex-wrap:wrap}
+  .day{min-width:44px;min-height:44px;display:grid;place-items:center;border:2px solid var(--ink);border-radius:2px;
+       background:var(--card);font:800 13px system-ui;cursor:pointer}
+  .day.on{background:var(--sage-dk);color:var(--card)}
+  .stepper{display:inline-flex;align-items:center;border:2px solid var(--ink);border-radius:2px;overflow:hidden}
+  .stepper button{width:44px;height:44px;border:0;background:var(--card);font:900 20px system-ui;cursor:pointer;color:var(--ink)}
+  .stepper .val{width:56px;text-align:center;font:900 17px system-ui;background:var(--sand)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>GodzinyWyplaty — UI lab</h1>
+  <p class="lede">Всё интерактивно: крути колёса, щёлкай переключатели и сегменты, переключай тему.
+     Выбери по буквам и напиши, что оставить.</p>
+
+  <div class="theme-switch" id="themeSwitch">
+    <button data-t="light" class="on">Jasny</button>
+    <button data-t="dark">Ciemny</button>
+  </div>
+
+  <h2>1 · Выбор времени — колесо</h2>
+  <div class="row">
+    <div class="col">
+      <span class="cap">A · бумажная рамка + тень</span>
+      <div class="wheel" data-wheel>
+        <div class="band"></div>
+        <div class="col-wheel" data-col="h"></div>
+        <div class="sep">:</div>
+        <div class="col-wheel" data-col="m"></div>
+      </div>
+    </div>
+    <div class="col">
+      <span class="cap">B · без тени</span>
+      <div class="wheel flat" data-wheel>
+        <div class="band"></div>
+        <div class="col-wheel" data-col="h"></div>
+        <div class="sep">:</div>
+        <div class="col-wheel" data-col="m"></div>
+      </div>
+    </div>
+    <div class="col">
+      <span class="cap">C · круглее</span>
+      <div class="wheel round" data-wheel>
+        <div class="band"></div>
+        <div class="col-wheel" data-col="h"></div>
+        <div class="sep">:</div>
+        <div class="col-wheel" data-col="m"></div>
+      </div>
+    </div>
+    <p class="note" style="max-width:240px">Часы 0–23 и минуты с шагом 5 (тап по значению — ровно оно).
+      Один и тот же компонент — на экране смены и в листе пакетного плана.</p>
+  </div>
+
+  <h2>2 · Переключатели</h2>
+  <div class="card">
+    <div class="row">
+      <div class="col"><span class="cap">A · бумажный, квадратный</span>
+        <button class="sw" aria-checked="true" role="switch"><span class="track"></span><span class="knob"></span></button></div>
+      <div class="col"><span class="cap">B · пиксельный (референс)</span>
+        <button class="sw pixel" aria-checked="true" role="switch"><span class="track"></span><span class="knob"></span></button></div>
+      <div class="col"><span class="cap">C · минимальный</span>
+        <button class="sw min" aria-checked="true" role="switch"><span class="track"></span><span class="knob"></span></button></div>
+      <div class="col" style="max-width:260px">
+        <span class="cap">Где</span>
+        <p class="note">Ulga do 26 lat · Reduce motion · Płatna przerwa · Zaplanowana zmiana</p>
+      </div>
+    </div>
+  </div>
+
+  <h2>3 · Мультивыбор (radio/segments)</h2>
+  <div class="card">
+    <div class="row">
+      <div class="col"><span class="cap">A · плашка-остров</span>
+        <div class="seg" data-seg>
+          <span class="island"></span>
+          <button class="on">Minimum</button><button>Własna</button>
+        </div>
+      </div>
+      <div class="col"><span class="cap">B · подчёркивание</span>
+        <div class="seg underline" data-seg>
+          <span class="island"></span>
+          <button class="on">Polski</button><button>English</button><button>Українська</button><button>Русский</button>
+        </div>
+      </div>
+    </div>
+    <p class="note">Где: база ночной надбавки, язык, тема (Auto/Jasny/Ciemny). Плашка едет с overshoot, как в референсе _7948.</p>
+  </div>
+
+  <h2>4 · Кнопки (Voxybuns, квадратные)</h2>
+  <div class="card">
+    <div class="row">
+      <div class="col"><span class="cap">Primary</span><button class="btnx primary sq"><span>Dodaj zmianę</span></button></div>
+      <div class="col"><span class="cap">Ghost</span><button class="btnx ghost sq"><span>Sprawdź pasek</span></button></div>
+      <div class="col"><span class="cap">Small</span><button class="btnx small sq"><span>Zapisz</span></button></div>
+      <div class="col"><span class="cap">Icon</span><button class="btnx icon sq"><span>+</span></button></div>
+    </div>
+    <p class="note">Тень — отдельная плита; на нажатии верхняя плашка уезжает на 2 px вниз-вправо. Прямые углы (sq), как ты просил.</p>
+  </div>
+
+  <h2>5 · Нижние табы — размер текста</h2>
+  <div class="card" style="padding:0;overflow:hidden">
+    <div class="tabs">
+      <div class="tab t13 on"><span class="i">☀</span><span>Dziś</span></div>
+      <div class="tab t14"><span class="i">▤</span><span>Miesiąc</span></div>
+      <div class="tab t15"><span class="i">▦</span><span>Kalendarz</span></div>
+      <div class="tab t13"><span class="i">⚙</span><span>Ustawienia</span></div>
+    </div>
+    <p class="note" style="padding:10px 14px">Слева направо: 13,5 · 14 · 15 · 13,5. Нажми на вкладку, чтобы увидеть активное состояние.</p>
+  </div>
+
+  <h2>6 · Шрифт в полях ввода</h2>
+  <div class="card">
+    <div class="row">
+      <div class="col"><span class="lbl">A · Medium 17</span><div class="inp med">31,50</div></div>
+      <div class="col"><span class="lbl">B · Black 17</span><div class="inp black">31,50</div></div>
+      <div class="col"><span class="lbl">C · Mono 17</span><div class="inp mono">31,50</div></div>
+    </div>
+    <p class="note">Сейчас поле рисует системный шрифт — из-за этого «чужой» вид. A совпадает с подписями, B — с крупными значениями.</p>
+  </div>
+
+  <h2>7 · Пакетный план (лист)</h2>
+  <div class="sheet">
+    <div class="cap">Plan na 2 tygodnie</div>
+    <div class="days" style="margin:10px 0 14px">
+      <div class="day on">Pn</div><div class="day on">Wt</div><div class="day on">Śr</div>
+      <div class="day on">Cz</div><div class="day on">Pt</div><div class="day on">So</div><div class="day">Nd</div>
+    </div>
+    <div class="row" style="gap:14px">
+      <div class="col"><span class="lbl">Od</span><div class="wheel flat" data-wheel style="height:150px;width:150px">
+        <div class="band"></div><div class="col-wheel" data-col="h"></div><div class="sep">:</div><div class="col-wheel" data-col="m"></div>
+      </div></div>
+      <div class="col"><span class="lbl">Do</span><div class="wheel flat" data-wheel style="height:150px;width:150px">
+        <div class="band"></div><div class="col-wheel" data-col="h"></div><div class="sep">:</div><div class="col-wheel" data-col="m"></div>
+      </div></div>
+      <div class="col"><span class="lbl">Powtórz tygodni</span>
+        <div class="stepper"><button>−</button><span class="val">2</span><button>+</button></div>
+        <span class="lbl" style="margin-top:8px">= 12 zmian</span>
+      </div>
+    </div>
+    <div style="margin-top:16px"><button class="btnx primary sq" style="width:100%"><span>Zaplanuj 12 zmian</span></button></div>
+  </div>
+  <p class="note">Открывается после выделения диапазона дней протяжкой в календаре. Конфликты: уже отработанные дни не трогаем, плановые перезаписываем.</p>
+</div>
+
+<script>
+  // theme
+  const ts = document.getElementById('themeSwitch');
+  ts.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    document.documentElement.dataset.theme = b.dataset.t === 'dark' ? 'dark' : '';
+    [...ts.children].forEach(x => x.classList.toggle('on', x === b));
+  });
+
+  // wheels
+  document.querySelectorAll('[data-wheel]').forEach(w => {
+    const hours = w.querySelector('[data-col="h"]');
+    const mins = w.querySelector('[data-col="m"]');
+    const fill = (col, values) => {
+      col.replaceChildren();
+      const pad = document.createElement('div');
+      pad.className = 'item';
+      pad.style.visibility = 'hidden';
+      pad.textContent = '00';
+      col.append(pad);
+      for (const v of values) {
+        const it = document.createElement('div');
+        it.className = 'item';
+        it.textContent = String(v).padStart(2, '0');
+        col.append(it);
+      }
+      const padEnd = pad.cloneNode(true);
+      col.append(padEnd);
+    };
+    fill(hours, [...Array(24).keys()]);
+    fill(mins, [0,5,10,15,20,25,30,35,40,45,50,55]);
+    const mark = col => {
+      const items = [...col.querySelectorAll('.item')];
+      const mid = col.scrollTop + col.clientHeight / 2;
+      let best = null, bestD = 1e9;
+      items.forEach(it => {
+        const c = it.offsetTop + it.offsetHeight / 2;
+        const d = Math.abs(c - mid);
+        if (d < bestD) { bestD = d; best = it; }
+      });
+      items.forEach(it => it.classList.toggle('sel', it === best));
+    };
+    [hours, mins].forEach(col => {
+      col.addEventListener('scroll', () => mark(col), {passive:true});
+      col.addEventListener('click', e => {
+        const it = e.target.closest('.item'); if (!it) return;
+        col.scrollTo({top: it.offsetTop - (col.clientHeight - it.offsetHeight)/2, behavior:'smooth'});
+      });
+      setTimeout(() => { col.scrollTop = 6 * 46; mark(col); }, 30);
+    });
+  });
+
+  // switches
+  document.querySelectorAll('button.sw').forEach(s =>
+    s.addEventListener('click', () => s.setAttribute('aria-checked', s.getAttribute('aria-checked') === 'true' ? 'false' : 'true')));
+
+  // segmented
+  document.querySelectorAll('[data-seg]').forEach(seg => {
+    const island = seg.querySelector('.island');
+    const move = el => {
+      island.style.width = el.offsetWidth + 'px';
+      island.style.translate = (el.offsetLeft - seg.clientLeft) + 'px 0';
+    };
+    seg.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      move(b);
+    }));
+    setTimeout(() => move(seg.querySelector('button.on')), 40);
+  });
+
+  // tabs
+  document.querySelectorAll('.tabs').forEach(t => t.addEventListener('click', e => {
+    const tab = e.target.closest('.tab'); if (!tab) return;
+    t.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === tab));
+  }));
+</script>
+</body>
+</html>
