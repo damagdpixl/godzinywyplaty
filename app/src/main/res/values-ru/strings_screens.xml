@@ -179,4 +179,7 @@
     <string name="plan_overwrite">Перезаписать плановые</string>
     <string name="plan_skipped">Пропущено: %1$d смен с работой, %2$d уже в плане</string>
     <string name="plan_select_hint">Удерживай день, чтобы выбрать диапазон</string>
+    <string name="set_ot_day">Переработка — рабочий день</string>
+    <string name="set_ot_night">Переработка — ночь, воскресенье, праздник</string>
+    <string name="set_ot_helper">По ст. 151¹ Кодекса труда: 50 % в обычный день, 100 % ночью, в воскресенье и праздник.</string>
 </resources>

@@ -10,8 +10,8 @@ const FIXTURE: &str = r#"{
     "nightPercent": "20",
     "nightFromMin": 1320,
     "nightToMin": 360,
-    "overtimeFirst2hPercent": "50",
-    "overtimeBeyondPercent": "100",
+    "overtimeDayPercent": "50",
+    "overtimeNightPercent": "100",
     "sundayPercent": "100",
     "holidayPercent": "100",
     "saturdayFlat": "250.00",
@@ -204,8 +204,9 @@ fn dst_day_segments_still_add_up() {
     .to_string());
     assert_eq!(long["hours"]["worked"], "24.00");
     assert_eq!(long["hours"]["night"], "8.00");
-    assert_eq!(long["hours"]["overtime50"], "2.00");
-    assert_eq!(long["hours"]["overtime100"], "14.00");
+    // The tail 08:00-24:00 is overtime: 22:00-24:00 is at night (100 %), the rest at 50 %.
+    assert_eq!(long["hours"]["overtime50"], "14.00");
+    assert_eq!(long["hours"]["overtime100"], "2.00");
 }
 
 #[test]
@@ -239,17 +240,18 @@ fn unpaid_break_comes_off_the_day() {
 }
 
 #[test]
-fn overtime_beyond_two_hours_is_paid_at_100_percent() {
+fn overtime_on_a_working_day_is_paid_at_50_percent() {
     let v = run(&with_days(json!([
         { "dow": 1, "segments": [ { "startMin": 360, "endMin": 1080 } ] }
     ]))
     .to_string());
     assert_eq!(v["hours"]["worked"], "12.00");
-    assert_eq!(v["hours"]["overtime50"], "2.00");
-    assert_eq!(v["hours"]["overtime100"], "2.00");
+    // art. 151¹: 06:00-18:00 is an ordinary day, so all 4 h get 50 %.
+    assert_eq!(v["hours"]["overtime50"], "4.00");
+    assert_eq!(v["hours"]["overtime100"], "0.00");
     let amounts = line_amounts(&v);
     assert_eq!(amounts[1], ("Wyn. godziny nadliczbowe".to_string(), "126.00".to_string()));
-    assert_eq!(amounts[2], ("Dodatek nadliczbowe".to_string(), "94.50".to_string()));
+    assert_eq!(amounts[2], ("Dodatek nadliczbowe 50 %".to_string(), "63.00".to_string()));
 }
 
 #[test]

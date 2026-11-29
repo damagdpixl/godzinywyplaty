@@ -177,4 +177,7 @@
     <string name="plan_overwrite">Overwrite planned</string>
     <string name="plan_skipped">Skipped: %1$d worked days, %2$d already planned</string>
     <string name="plan_select_hint">Hold a day to select a range</string>
+    <string name="set_ot_day">Overtime — working day</string>
+    <string name="set_ot_night">Overtime — night, Sunday, holiday</string>
+    <string name="set_ot_helper">Per art. 151¹ of the Labour Code: 50 % on an ordinary day, 100 % at night, on Sundays and holidays.</string>
 </resources>

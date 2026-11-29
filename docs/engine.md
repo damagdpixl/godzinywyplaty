@@ -128,3 +128,32 @@ Two readings the fixture rules out, and what the engine does instead:
 - Sunday/holiday work earns the configured percentage of the hourly rate, not a day's flat; there is
   no separate overtime treatment for Sundays or holidays.
 - Hours in the response are rounded to 2 dp for display; the money uses exact minutes.
+
+
+## Overtime model (changed in 1.2.1)
+
+Replaced the "first 2 h at 50 %, beyond at 100 %" rule with **art. 151¹ §1 Kodeksu pracy**:
+
+- **50 %** — overtime on an ordinary working day (`overtimeDayPercent`, default 50);
+- **100 %** — overtime at night, on Sundays and on holidays (`overtimeNightPercent`, default 100).
+
+Implementation: `Day::overtime(norm, night_window)` takes the **tail** of the day's worked minutes
+(overtime is what happens after the 8-hour norm) and returns `(total, night_minutes)`; `payroll.rs`
+classifies the tail, so a night shift's overtime is 100 % while the same hours at 06:00–18:00 are 50 %.
+Sunday/holiday overtime receives **no separate bonus**: those hours already get the 100 %
+Sunday/holiday supplement, and paying both would double-count.
+
+Provenance of the numbers — do not "fix" these without evidence:
+
+| value | source |
+|---|---|
+| 50 % / 4 h / 63,00 zł | the October 2026 pasek (`I. godz. 50% = 4,00`, `Dodatek nadliczbowe 50% = 63,00`) |
+| night 20 % / 48 h / 262,15 zł | the pasek; the 27,3073 base was reverse-engineered from it |
+| 100 % for night/Sunday/holiday | art. 151¹ §1 pkt 1 (statute), **not** the pasek — the slip has no such lines |
+| Saturday flat 250 zł | assumed from `Dodatek DWS 250,00`; DWS is not explained on the slip — **unverified** |
+| Sunday/holiday supplement on all hours | statute assumes those are non-working days for her; the app cannot know her schedule |
+
+Limits that remain: overtime is counted per calendar day (no 40-hour weekly or period average),
+holidays are a manual list, and the double base (normal wage covers all hours **and** a separate
+`Wyn. godziny nadliczbowe` line pays the overtime hours again) mirrors the pasek's structure — verify
+once with the employer whether the 144 h already include the 4 overtime hours.

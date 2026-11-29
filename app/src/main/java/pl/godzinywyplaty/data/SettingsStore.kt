@@ -28,8 +28,14 @@ class SettingsStore(context: Context) {
             nightPercent = o.optString("nightPercent", d.nightPercent),
             nightFromMin = o.optInt("nightFromMin", d.nightFromMin),
             nightToMin = o.optInt("nightToMin", d.nightToMin),
-            overtimeFirst2hPercent = o.optString("overtimeFirst2hPercent", d.overtimeFirst2hPercent),
-            overtimeBeyondPercent = o.optString("overtimeBeyondPercent", d.overtimeBeyondPercent),
+            overtimeDayPercent = o.optString(
+                "overtimeDayPercent",
+                o.optString("overtimeFirst2hPercent", d.overtimeDayPercent),
+            ),
+            overtimeNightPercent = o.optString(
+                "overtimeNightPercent",
+                o.optString("overtimeBeyondPercent", d.overtimeNightPercent),
+            ),
             sundayPercent = o.optString("sundayPercent", d.sundayPercent),
             holidayPercent = o.optString("holidayPercent", d.holidayPercent),
             saturdayFlat = o.optString("saturdayFlat", d.saturdayFlat),
@@ -59,8 +65,8 @@ class SettingsStore(context: Context) {
             .put("nightPercent", s.nightPercent)
             .put("nightFromMin", s.nightFromMin)
             .put("nightToMin", s.nightToMin)
-            .put("overtimeFirst2hPercent", s.overtimeFirst2hPercent)
-            .put("overtimeBeyondPercent", s.overtimeBeyondPercent)
+            .put("overtimeDayPercent", s.overtimeDayPercent)
+            .put("overtimeNightPercent", s.overtimeNightPercent)
             .put("sundayPercent", s.sundayPercent)
             .put("holidayPercent", s.holidayPercent)
             .put("saturdayFlat", s.saturdayFlat)

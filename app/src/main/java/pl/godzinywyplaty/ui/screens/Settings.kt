@@ -102,22 +102,24 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit) {
             Spacer(Modifier.height(12.dp))
             PercentField(
                 label = stringResource(R.string.set_night_percent),
-                initial = settings.nightPercent,
-                onCommit = { onChange(settings.copy(nightPercent = it)) },
+                initial = settings.overtimeNightPercent,
+                onCommit = { onChange(settings.copy(overtimeNightPercent = it)) },
             )
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.set_ot_helper), style = MetaStyle, color = muted)
         }
 
         SectionCard(eyebrow = stringResource(R.string.set_sec_overtime)) {
             PercentField(
-                label = stringResource(R.string.set_ot_first),
-                initial = settings.overtimeFirst2hPercent,
-                onCommit = { onChange(settings.copy(overtimeFirst2hPercent = it)) },
+                label = stringResource(R.string.set_ot_day),
+                initial = settings.overtimeDayPercent,
+                onCommit = { onChange(settings.copy(overtimeDayPercent = it)) },
             )
             Spacer(Modifier.height(12.dp))
             PercentField(
-                label = stringResource(R.string.set_ot_beyond),
-                initial = settings.overtimeBeyondPercent,
-                onCommit = { onChange(settings.copy(overtimeBeyondPercent = it)) },
+                label = stringResource(R.string.set_ot_night),
+                initial = settings.overtimeNightPercent,
+                onCommit = { onChange(settings.copy(overtimeNightPercent = it)) },
             )
             Spacer(Modifier.height(12.dp))
             PercentField(

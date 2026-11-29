@@ -38,6 +38,38 @@ impl Day {
         Ok((total - self.break_min).max(0))
     }
 
+    /// Overtime is the tail of the day's worked minutes. Returns (total, minutes inside the night
+    /// window) so art. 151¹ can pay 100 % for overtime at night and 50 % for the rest.
+    pub fn overtime(&self, norm: i64, (from, to): (i64, i64)) -> (i64, i64) {
+        let worked = match self.worked() {
+            Ok(v) => v,
+            Err(_) => return (0, 0),
+        };
+        let ot = (worked - norm).max(0);
+        if ot == 0 {
+            return (0, 0);
+        }
+        let parts = if from <= to {
+            [(from, to), (0, 0)]
+        } else {
+            [(from, 1440), (0, to)]
+        };
+        let mut left = ot;
+        let mut night = 0;
+        for s in self.segments.iter().rev() {
+            if left == 0 {
+                break;
+            }
+            let take = (s.end_min - s.start_min).min(left);
+            let a = s.end_min - take;
+            for (w0, w1) in parts {
+                night += (s.end_min.min(w1) - a.max(w0)).max(0);
+            }
+            left -= take;
+        }
+        (ot, night)
+    }
+
     /// Minutes inside [from, to) of the local clock; the window wraps midnight when from > to.
     pub fn night(&self, (from, to): (i64, i64)) -> i64 {
         let parts = if from <= to {
@@ -111,5 +143,18 @@ mod tests {
         assert!(day(&[(360, 1441)]).worked().is_err());
         assert!(day(&[(-1, 360)]).worked().is_err());
         assert!(day(&[(600, 360)]).worked().is_err());
+    }
+
+    #[test]
+    fn overtime_is_the_tail_and_counts_night() {
+        let window = (1320, 360);
+        let (ot, night) = day(&[(360, 840)]).overtime(480, window); // exactly 8 h
+                assert_eq!((ot, night), (0, 0));
+        let (ot, night) = day(&[(360, 1140)]).overtime(480, window); // 13 h
+        assert_eq!((ot, night), (300, 0));
+        let (ot, night) = day(&[(600, 1440)]).overtime(480, window); // 14 h, tail after 20:00
+        assert_eq!((ot, night), (360, 120));
+        let (ot, night) = day(&[(0, 540)]).overtime(480, window); // 09:00, night part 00:00-06:00
+        assert_eq!((ot, night), (60, 0));
     }
 }

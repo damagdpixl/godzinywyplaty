@@ -3,7 +3,7 @@
 
 use crate::money::{self, round_div};
 use crate::rules::{
-    Settings, DAILY_NORM_MIN, OT_FIRST_MIN, ZDROWOTNA, ZUS_CHOROBOWA, ZUS_EMERYTALNA, ZUS_RENTOWA,
+    Settings, DAILY_NORM_MIN, ZDROWOTNA, ZUS_CHOROBOWA, ZUS_EMERYTALNA, ZUS_RENTOWA,
 };
 use crate::schedule::Day;
 use serde::{Deserialize, Serialize};
@@ -144,12 +144,17 @@ pub fn calculate(request_json: &str) -> Result<String, String> {
         if day.dow == 6 {
             saturdays += 1;
         }
-        let ot = (minutes - DAILY_NORM_MIN).max(0);
-        let first = ot.min(OT_FIRST_MIN);
-        ot50_min += first;
-        ot100_min += ot - first;
-        ot_bonus_num += first as i128 * rates.ot_first_pct as i128
-            + (ot - first) as i128 * rates.ot_beyond_pct as i128;
+        // art. 151¹ §1: 100 % for overtime at night, on Sundays and on holidays, 50 % otherwise.
+        // Sunday/holiday hours already get the 100 % supplement below, so their overtime gets none.
+        let (ot, ot_night) = day.overtime(DAILY_NORM_MIN, window);
+        if day.holiday || day.dow == 7 {
+            ot100_min += ot;
+        } else {
+            ot50_min += ot - ot_night;
+            ot100_min += ot_night;
+            ot_bonus_num += (ot - ot_night) as i128 * rates.ot_day_pct as i128
+                + ot_night as i128 * rates.ot_night_pct as i128;
+        }
     }
 
     let base = hour_pay(worked_min, rates.rate);

@@ -187,4 +187,7 @@
     <string name="plan_overwrite">Nadpisz zaplanowane</string>
     <string name="plan_skipped">Pominięto: %1$d dni z pracą, %2$d już zaplanowanych</string>
     <string name="plan_select_hint">Przytrzymaj dzień, aby zaznaczyć zakres</string>
+    <string name="set_ot_day">Nadgodziny — dzień roboczy</string>
+    <string name="set_ot_night">Nadgodziny — noc, niedziela, święto</string>
+    <string name="set_ot_helper">Zgodnie z art. 151¹ Kodeksu pracy: 50 % w zwykły dzień, 100 % w nocy, w niedzielę i w święto.</string>
 </resources>

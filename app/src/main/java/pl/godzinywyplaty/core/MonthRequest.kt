@@ -37,8 +37,10 @@ data class Settings(
     val nightPercent: String = "20",
     val nightFromMin: Int = 22 * 60,
     val nightToMin: Int = 6 * 60,
-    val overtimeFirst2hPercent: String = "50",
-    val overtimeBeyondPercent: String = "100",
+    /** art. 151¹ §1 pkt 2 — overtime on an ordinary working day. */
+    val overtimeDayPercent: String = "50",
+    /** art. 151¹ §1 pkt 1 — overtime at night, on Sundays and on holidays. */
+    val overtimeNightPercent: String = "100",
     val sundayPercent: String = "100",
     val holidayPercent: String = "100",
     val saturdayFlat: String = "250.00",
@@ -122,8 +124,8 @@ object MonthRequest {
             .put("nightPercent", settings.nightPercent)
             .put("nightFromMin", settings.nightFromMin)
             .put("nightToMin", settings.nightToMin)
-            .put("overtimeFirst2hPercent", settings.overtimeFirst2hPercent)
-            .put("overtimeBeyondPercent", settings.overtimeBeyondPercent)
+            .put("overtimeDayPercent", settings.overtimeDayPercent)
+            .put("overtimeNightPercent", settings.overtimeNightPercent)
             .put("sundayPercent", settings.sundayPercent)
             .put("holidayPercent", settings.holidayPercent)
             .put("saturdayFlat", settings.saturdayFlat)
