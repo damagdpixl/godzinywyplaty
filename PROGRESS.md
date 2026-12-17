@@ -3,9 +3,9 @@ project: godzinywyplaty
 task: 1.3.0 accounts/sync + bug hunt (auth URL, dead wiring, emulator smoke)
 harness: hermes
 status: active
-next: "Decide production server host for AUTH_BASE_URL (release builds now fail without -PauthBaseUrl by design); codes-to-log (G-V3) blocks non-owner accounts until mail transport exists. Full auth loop + widget + upgrade path still unverified — see docs/test-report-emulator.md."
+next: "G-V7 closed (sqlx 0.8.6, prod build + tests green on rust 1.99). Decide production server host for AUTH_BASE_URL (release builds now fail without -PauthBaseUrl by design); codes-to-log (G-V3) blocks non-owner accounts until mail transport exists. Full auth loop + widget + upgrade path still unverified — see docs/test-report-emulator.md."
 updated: 2026-12-17
-commit: "bug-hunt 2026-12-16 fixes committed in one commit: build.gradle guard, README G-V2, dead wiring, G-V9 calendar edit, G-V10 notification permission, gradle wrapper, emulator evidence (this commit)"
+commit: "G-V7 sqlx 0.7.4 -> 0.8.6 bump: server/Cargo.toml + regenerated Cargo.lock + PROGRESS.md (this commit)"
 ---
 
 # Progress log — GodzinyWyplaty
@@ -28,3 +28,4 @@ Evidence = command + exit/count, commit hash, or file path.
 - 2026-12-16 [hermes] SUSPECTED G-V8 — system Back on sub-screens (AddShift/Account/Settings) exits the app instead of returning (no BackHandler; header arrows work). Low severity, not fixed.
 - 2026-12-16 [hermes] BLOCKED — widget placement: AVD launcher is Niagara; adb long-press does not open its widget flow. MonthWidget receiver registered (dumpsys). Manual step on real launcher needed.
 - 2026-12-17 [hermes] COMMIT — all bug-hunt changes committed to master (G-V1 release auth gate, G-V9 calendar edit rows, G-V10 POST_NOTIFICATIONS, dead wiring, README G-V2, gradle wrapper 8.7, emulator evidence docs/test-report-emulator.md + screenshots); scratch root `win.xml` adb dump deleted (duplicate of tracked docs/screenshots/ui.xml); evidence: this commit in git log. Not pushed. G-V7 prod Dockerfile (rust:1.99-slim vs sqlx) still owner-gated.
+- 2026-12-17 [hermes] FIX G-V7 CLOSED — sqlx 0.7.4 -> 0.8.6 (owner-approved proper fix): server/Cargo.toml bump + Cargo.lock regenerated in Docker, zero src changes (runtime query/query_as/query_scalar/PgPool/migrate! surface identical in 0.8; no sqlx::any, no query! macros). Gate 1: rust:1.99-bookworm + postgres:16 + DATABASE_URL `cargo test` — unit 4/4, auth 6/6, sync 9/9, health 1/1, 0 failed. Gate 2: `docker build` server/Dockerfile (rust:1.99-slim) exit 0, image exported. Evidence: this commit in git log (Cargo.toml/Cargo.lock/PROGRESS.md only). Not pushed.
