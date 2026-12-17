@@ -1,0 +1,47 @@
+# Emulator test report — 2026-12-16 run (bug hunt)
+
+Device: AVD `niagara` (API 34, google_apis x86_64), debug APK `app-debug.apk` (rebuilt today).
+Method: adb `input tap/swipe` + `uiautomator dump` text/bounds + screenshots
+(`docs/screenshots/smoke-2026-12-16-*.png`). App data carried over from prior install on this AVD.
+
+| Case (test-plan §3) | Result | Evidence |
+|---|---|---|
+| §1.1 core cargo test 25/25 | PASS (audit re-run 2026-12-16) | `reports/bugs-godziny-kazanok-2026-12-16.md` §1.1 |
+| §1.3 gradle testDebugUnitTest 39 | **PASS 39/39, 0 failures** (first executed run — wrapper generated today, G-V6 fixed) | `app/build/test-results/testDebugUnitTest/*.xml` counted 2026-12-16 |
+| §1.4 assembleDebug | PASS | `./gradlew assembleDebug` BUILD SUCCESSFUL |
+| §3.1 cold start → Home | PASS | uiautomator dump: ЭТОТ МЕСЯЦ / К выплате, pid alive, no FATAL in logcat |
+| §3.2 tabs | PASS | Today/Month/Calendar/Settings all switch (taps verified by dumps) |
+| §3.3 theme Auto→Dark | PASS | dark render verified by screenshot vision read; no defects |
+| §3.4 language RU→PL instant | PASS | UI re-rendered in Polish after PL tap, no restart (dump: POTRĄCENIA… DOSTĘPNOŚĆ…) |
+| §3.5 add shift (preset 14–22) + save | PASS | Home: «16.12.2026 14:00–22:00 · 8 h», totals 5h→13h, brutto 157,50→409,50 zł |
+| §3.5 edit shift (Month row) | PASS | «Редактирование смены» opens with 14:00–22:00 values |
+| §3.5 delete shift | PASS | immediately removed, totals back to 5 h / 157,50 zł |
+| §3.6 calendar day detail | PARTIAL | day select + detail («1 смена 14:00–22:00») verified; long-press plan drag NOT exercised |
+| §3.7 month totals + payslip breakdown | PASS | СОСТАВЛЯЮЩИЕ/УДЕРЖАНИЯ breakdown renders; values recompute after add/delete |
+| §3.8 widget | NOT VERIFIED | no widget placement attempted on emulator |
+| §3.9 auth full loop | NOT RE-RUN | Account screen renders signed-in state from prior e2e data; live register→sync loop needs server+mail (G-V3); 1.3.0 dev e2e reports stand |
+| §3.10 upgrade 1.2.1→1.3.0 | NOT VERIFIED | no 1.2.1 APK install run today |
+
+Known issues confirmed today: G-V1 fixed in build config (release requires explicit
+`-PauthBaseUrl`); G-V2 README corrected; dead `onSaveAdditions` wiring + duplicate
+`io_error` label removed. G-V3 (codes to server log) and G-V4 (no account export) open.
+
+## Run 2 addendum (2026-12-16, button hunt)
+
+| Case | Result | Evidence |
+|---|---|---|
+| Custom wheels 22:00-06:00 + note + break toggle | PASS | Home NOCNE 8h, brutto +43,69 night allowance exact |
+| Calendar day "Dodaj zmianę" | PASS | opens AddShift for day; header back returns |
+| Long-press PlanSheet + weekday chips + drag range | PASS | resolve counts correct (skipped worked/planned); planned shifts created 18.12/21.12 |
+| Planned shift edit/delete (G-V9 fix) | PASS | after fix: Calendar row opens edit, delete works |
+| Month nav prev/next incl. year flip | PASS | Dec<->Jan 2027, Nov 2026 |
+| Rate invalid input | PASS (survives) | "abc" stays with hint, no crash |
+| Rate 40.00 -> totals | PASS | brutto 563,69 exact |
+| Languages EN/UK/RU/PL instant | PASS | all relabel in place |
+| Themes Auto/Jasn-Ciemn taps | PASS (no crash) | selection not exposed in semantics dump |
+| Account Sync now, server off | PASS (graceful) | "Kopia wstrzymana - brak internetu" |
+| Logout + empty-login validation | PASS | login form, inline email error |
+| Delete all worked -> empty states | PASS | Home/Month 0,00 no crash |
+| Reminder permission (G-V10 fix) | PASS | prompt on launch, granted=true in dumpsys |
+| Widget placement (Niagara launcher) | BLOCKED | receiver registered; adb cannot drive Niagara widget flow |
+| System Back on sub-screens (G-V8 suspected) | FAIL (minor) | exits app; header back works |

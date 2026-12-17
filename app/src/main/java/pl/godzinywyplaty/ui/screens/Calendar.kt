@@ -1,5 +1,7 @@
 package pl.godzinywyplaty.ui.screens
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,6 +49,7 @@ fun CalendarScreen(
     onMonthChange: (YearMonth) -> Unit,
     onDayClick: (LocalDate) -> Unit,
     onPlan: (List<Shift>) -> Unit,
+    onEditShift: (Shift) -> Unit,
     onBack: () -> Unit,
 ) {
     val today = remember { LocalDate.now() }
@@ -125,7 +128,16 @@ fun CalendarScreen(
                     dayShifts.forEachIndexed { index, shift ->
                         if (index > 0) Rule()
                         Spacer(Modifier.height(10.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) { onEditShift(shift) }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
                                 stringResource(
                                     R.string.time_range,

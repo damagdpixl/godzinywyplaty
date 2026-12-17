@@ -31,6 +31,10 @@ class MainActivity : ComponentActivity() {
         val repo = Repo.get(applicationContext)
         AppLocale.apply(this, repo.settings.value.appLanguage)
         Reminder.ensureScheduled(this)
+        // minSdk 33 + targetSdk 34: POST_NOTIFICATIONS is runtime-only; without this prompt the 19:30 reminder receiver always returns early.
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+        }
 
         // Seed the palette before the first frame: a dark cold start must not flash light.
         val coldDark = resolveDark(repo.settings.value.themeMode, nightMode())
@@ -58,7 +62,6 @@ class MainActivity : ComponentActivity() {
                             additions = additions,
                             onAddShift = repo::saveShift,
                             onAddShifts = repo::saveShifts,
-                            onSaveAdditions = { repo.saveAdditions(month, it) },
                             onSaveSettings = { s ->
                                 repo.saveSettings(s)
                                 AppLocale.apply(this@MainActivity, s.appLanguage)

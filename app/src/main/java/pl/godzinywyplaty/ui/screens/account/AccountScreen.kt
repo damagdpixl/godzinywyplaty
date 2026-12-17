@@ -610,7 +610,7 @@ internal suspend fun outcome(block: suspend () -> Any?): Throwable? = try {
 internal fun errorRes(e: Throwable, fallback: Int, offline: Int): Int = when ((e as? AuthException)?.code) {
     "io_error", "network_error" -> offline
     "rate_limited", "too_many_attempts" -> R.string.acct_err_rate
-    "http_404", "server_error", "io_error" -> R.string.acct_err_offline
+    "http_404", "server_error" -> R.string.acct_err_offline
     "invalid_credentials" -> R.string.acct_err_login
     "not_verified" -> R.string.acct_err_not_verified
     "token_invalid", "token_expired", "invalid_token", "invalid_code", "code_expired" -> R.string.acct_err_link

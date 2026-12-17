@@ -68,8 +68,8 @@ Settings → Account adds sign-in with an e-mail and a password. It is a backup 
 app works the same without it, and syncing is a button, not a gate.
 
 - **What it does.** Signs you in, copies shifts to the server and pulls back rows changed since the
-  last sync. The server also stores settings and month additions; this build syncs shifts only, and
-  sync is manual — "Sync now".
+  last sync. The server also stores settings and month additions, and this build syncs all three
+  (shifts, settings, additions); sync is manual — "Sync now".
 - **Your data.** Shifts stay in `shifts.json` on the phone until you sync. The server holds the
   e-mail, the password hash and the synced rows — no payslip photos, no analytics.
 - **Logging out** drops the tokens and keeps the shifts.

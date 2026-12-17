@@ -74,7 +74,6 @@ fun AppNav(
     additions: MonthAdditions,
     onAddShift: (Shift) -> Unit,
     onAddShifts: (List<Shift>) -> Unit,
-    onSaveAdditions: (MonthAdditions) -> Unit,
     onSaveSettings: (Settings) -> Unit,
     onDeleteShift: (String) -> Unit,
 ) {
@@ -173,6 +172,7 @@ fun AppNav(
                         onMonthChange = { calMonthStr = it.toString() },
                         onDayClick = { date -> openAdd(null, date, Route.Calendar) },
                         onPlan = onAddShifts,
+                        onEditShift = { openAdd(it, it.date, Route.Calendar) },
                         onBack = { route = Route.Home },
                     )
 
