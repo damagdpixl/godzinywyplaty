@@ -31,6 +31,7 @@ import java.time.LocalDate
 @Composable
 fun HomeScreen(
     result: MonthResult,
+    calcError: String?,
     monthLabel: String,
     nextShift: Shift?,
     shiftCount: Int,
@@ -46,6 +47,14 @@ fun HomeScreen(
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        if (calcError != null) {
+            Text(
+                stringResource(R.string.home_calc_error, calcError),
+                style = MetaStyle,
+                color = terra,
+            )
+        }
+
         SectionCard(eyebrow = stringResource(R.string.home_eyebrow), onClick = onOpenMonth) {
             Text(stringResource(R.string.home_hero_title, monthLabel), style = TitleStyle, color = ink)
             Spacer(Modifier.height(14.dp))

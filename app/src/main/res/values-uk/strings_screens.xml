@@ -18,6 +18,7 @@
     <string name="home_hero_title">До виплати в %1$s</string>
     <string name="home_approx">≈</string>
     <string name="home_estimated">орієнтовно</string>
+    <string name="home_calc_error">Помилка обчислення: %1$s</string>
     <string name="home_brutto_netto">брутто %1$s · нетто %2$s</string>
     <string name="home_stat_hours">години</string>
     <string name="home_stat_night">нічні</string>

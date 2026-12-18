@@ -11,6 +11,9 @@ data class Line(val label: String, val kind: String, val amount: String)
 data class ExtraLine(val name: String, val amount: String)
 data class DeductionLine(val name: String, val amount: String)
 
+/** The native core rejected the request (bad schema, bad rates). Carries the Rust error text. */
+class CalcError(message: String) : Exception(message)
+
 /** Parsed response of NativeCalc.summary. All money/hours stay strings — no floats. */
 data class MonthResult(
     val workedHours: String = "0.00",
@@ -38,6 +41,10 @@ data class MonthResult(
     companion object {
         fun parse(json: String): MonthResult {
             val o = JSONObject(json)
+            // The native core answers {"error": "..."} on a bad request (e.g. a stale .so whose
+            // schema does not match the client). Parsing that as zeroes would silently show
+            // 0 h / 0,00 zł — throw instead so the caller can surface the failure.
+            o.optString("error").takeIf { it.isNotBlank() }?.let { throw CalcError(it) }
             val h = o.optJSONObject("hours") ?: JSONObject()
             val z = o.optJSONObject("zus") ?: JSONObject()
             return MonthResult(

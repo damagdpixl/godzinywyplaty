@@ -99,10 +99,12 @@ fun AppNav(
     }
 
     val today = remember { LocalDate.now() }
-    val result = remember(shifts, settings, month, additions) {
+    // A native error must not become a silent 0 h / 0,00 zł payslip: keep it and show it.
+    val calc = remember(shifts, settings, month, additions) {
         runCatching { Calc.month(month.year, month.monthValue, shifts, settings, additions) }
-            .getOrDefault(MonthResult())
     }
+    val result = calc.getOrDefault(MonthResult())
+    val calcError = calc.exceptionOrNull()?.message
     val monthShifts = remember(shifts, month) {
         shifts.filter { it.date.year == month.year && it.date.monthValue == month.monthValue }
             .sortedWith(compareBy({ it.date }, { it.startMin }))
@@ -131,6 +133,7 @@ fun AppNav(
                 when (route) {
                     Route.Home -> HomeScreen(
                         result = result,
+                        calcError = calcError,
                         monthLabel = locative,
                         nextShift = nextShift,
                         shiftCount = shiftCount,

@@ -18,6 +18,7 @@
     <string name="home_hero_title">К выплате в %1$s</string>
     <string name="home_approx">≈</string>
     <string name="home_estimated">ориентировочно</string>
+    <string name="home_calc_error">Ошибка расчёта: %1$s</string>
     <string name="home_brutto_netto">брутто %1$s · нетто %2$s</string>
     <string name="home_stat_hours">часы</string>
     <string name="home_stat_night">ночные</string>

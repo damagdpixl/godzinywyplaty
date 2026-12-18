@@ -21,6 +21,7 @@
     <string name="home_hero_title">Do wypłaty w %1$s</string>
     <string name="home_approx">≈</string>
     <string name="home_estimated">szacunkowo</string>
+    <string name="home_calc_error">Błąd obliczeń: %1$s</string>
     <string name="home_brutto_netto">brutto %1$s · netto %2$s</string>
     <string name="home_stat_hours">godziny</string>
     <string name="home_stat_night">nocne</string>
