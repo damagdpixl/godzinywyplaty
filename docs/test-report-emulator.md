@@ -74,3 +74,6 @@ Known issues confirmed today: G-V1 fixed in build config (release requires expli
 | Fix: build guard (`scripts/build_all.sh`) | PASS | guard reports "would block" when a `core/src/*.rs` file is newer than the packaged `.so` |
 | Regression test | PASS | `MonthResultParseTest` (2 cases); `./gradlew testDebugUnitTest` -> 41 tests, 0 failures (was 39) |
 | Release-wide schema audit | 1 of 4 broken | v1.1.0 ok, v1.2.0 ok, **v1.2.1 broken (7 downloads)**, v1.3.0 ok |
+| Calendar day cell -> day detail | PASS | tap 18.12 -> `18.12.2026`, `1 shift`, `10:00-18:00`, `8 h`, note `UPGRADE-TEST-MARK` (G-V9 in the release build) |
+| Day-detail row -> Edit shift | PASS | opens Edit with the stored times, break 30 paid and the note |
+| Edit shift -> Delete | PASS | shift removed from the UI; the row becomes a tombstone (`deleted:true` in shifts.json) so a pull cannot resurrect it; Calendar shows "Select a day to see its shifts.", Home back to 0 shifts / 0 h |
