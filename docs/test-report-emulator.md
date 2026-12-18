@@ -45,3 +45,20 @@ Known issues confirmed today: G-V1 fixed in build config (release requires expli
 | Reminder permission (G-V10 fix) | PASS | prompt on launch, granted=true in dumpsys |
 | Widget placement (Niagara launcher) | BLOCKED | receiver registered; adb cannot drive Niagara widget flow |
 | System Back on sub-screens (G-V8 suspected) | FAIL (minor) | exits app; header back works |
+
+
+## Deploy round (2026-12-18) — homelab server, release APK
+
+| Case | Result | Evidence |
+|---|---|---|
+| gw-server on homelab | PASS | `docker ps` gw-server Up; `GET http://192.168.0.109:8090/health` -> `{"ok":true,"db":true}` |
+| Auth loop via API | PASS | register 202 -> verify 204 -> login 200 (access/refresh/user) |
+| Release build with homelab URL | PASS | `assembleRelease -PauthBaseUrl=http://192.168.0.109:8090` BUILD SUCCESSFUL; apksigner DN CN=GodzinyWyplaty |
+| APK really points at the homelab | PASS | dex contains `http://192.168.0.109:8090`, no `http://10.0.2.2:8081` |
+| Cleartext policy | PASS (LAN only) | network_security_config allows 192.168.0.109 + 10.0.2.2 + localhost, all other hosts TLS-only |
+| Login from the release APK | PASS | Account screen -> "Backup is on" |
+| Push sync | PASS | PUT /sync 200; new shift 06:00-14:00 visible in the server DB (360..840) |
+| Pull sync | PASS | server-side edit to 06:00-15:00 -> app Home shows 9 h, overtime 1 h, gross 330,75 |
+| Login rate limit | OBSERVED | 5 tries per IP, the 6th -> 429; also trips from the UI after 5 bad passwords |
+| Mail transport | NOT ENABLED (owner) | codes only in `docker logs gw-server`; G-V3 stays open for non-owner accounts |
+| Widget placement | STILL BLOCKED | AVD launcher is Niagara; needs a real launcher |
