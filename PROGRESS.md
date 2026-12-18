@@ -3,7 +3,7 @@ project: godzinywyplaty
 task: 1.3.0 accounts/sync + bug hunt (auth URL, dead wiring, emulator smoke)
 harness: hermes
 status: active
-next: "gw-server DEPLOYED on homelab 2026-12-18 (192.168.0.109:8090, owner chose homelab address for AUTH_BASE_URL): full auth loop verified live (register -> verify 204 -> login JWT). Mail transport NOT enabled (owner: no) — codes stay in the server log, so non-owner accounts remain blocked (G-V3). Release APK built with -PauthBaseUrl=http://192.168.0.109:8090. Still unverified: widget placement (needs real launcher), 1.2.1->1.3.0 upgrade path, app->homelab sync round-trip on a real device."
+next: "gw-server DEPLOYED on homelab (192.168.0.109:8090) + full auth/sync round-trip verified live; release APK points at it. G-V11 FIXED: the published v1.2.1 shipped a stale native lib and showed silent 0 h payslips (7 downloads) — only v1.2.1 of 4 releases was affected; the error now surfaces and scripts/build_all.sh blocks a stale .so (commit 0ed1835, 41 tests green). Upgrade 1.2.1->1.3.0 verified: no data loss. OWNER DECISIONS PENDING: publish a fixed release? (v1.3.0 is consistent but bakes the emulator URL, so accounts/sync need a public host — godziny.nazarii.space via the existing tunnel, or keep the LAN address). Still unverified: widget placement (needs a real launcher), real-device sync, mail transport (owner: off)."
 updated: 2026-12-18
 commit: "a3da940 deploy(gw-server): homelab stack + release APK against 192.168.0.109:8090 (this commit)"
 ---
