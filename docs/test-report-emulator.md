@@ -62,3 +62,15 @@ Known issues confirmed today: G-V1 fixed in build config (release requires expli
 | Login rate limit | OBSERVED | 5 tries per IP, the 6th -> 429; also trips from the UI after 5 bad passwords |
 | Mail transport | NOT ENABLED (owner) | codes only in `docker logs gw-server`; G-V3 stays open for non-owner accounts |
 | Widget placement | STILL BLOCKED | AVD launcher is Niagara; needs a real launcher |
+
+## Upgrade round (2026-12-18) — 1.2.1 -> 1.3.0, and G-V11
+
+| Case | Result | Evidence |
+|---|---|---|
+| 1.2.1 adds a shift (10:00-18:00, break 30 paid, note `UPGRADE-TEST-MARK`) | **FAIL (G-V11)** | shift saved correctly (`files/shifts.json`), but the payslip showed `HOURS 0 h`, gross 0,00 zl, netto 0,00 zl |
+| Root cause | stale native lib | 1.2.1 APK ships `.so` sha `9990b8a8f517` (old `overtimeFirst2hPercent`), while its client sends `overtimeDayPercent`; Rust answers `{"error": ...}`, the client parsed it as zeroes |
+| Upgrade 1.2.1 -> 1.3.0 in place (`adb install -r`, same key) | PASS | data kept (shift id, times, note), payslip became 8 h / gross 252,00 / netto 197,88 |
+| Fix: native error is raised, not parsed as zeroes | PASS | APK with the stale `.so` now shows `Calculation error: bad request: missing field \`overtimeFirst2hPercent\`` on Home; the fixed build shows no banner and correct numbers |
+| Fix: build guard (`scripts/build_all.sh`) | PASS | guard reports "would block" when a `core/src/*.rs` file is newer than the packaged `.so` |
+| Regression test | PASS | `MonthResultParseTest` (2 cases); `./gradlew testDebugUnitTest` -> 41 tests, 0 failures (was 39) |
+| Release-wide schema audit | 1 of 4 broken | v1.1.0 ok, v1.2.0 ok, **v1.2.1 broken (7 downloads)**, v1.3.0 ok |
