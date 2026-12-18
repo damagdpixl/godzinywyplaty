@@ -5,7 +5,7 @@ harness: hermes
 status: active
 next: "gw-server DEPLOYED on homelab 2026-12-18 (192.168.0.109:8090, owner chose homelab address for AUTH_BASE_URL): full auth loop verified live (register -> verify 204 -> login JWT). Mail transport NOT enabled (owner: no) — codes stay in the server log, so non-owner accounts remain blocked (G-V3). Release APK built with -PauthBaseUrl=http://192.168.0.109:8090. Still unverified: widget placement (needs real launcher), 1.2.1->1.3.0 upgrade path, app->homelab sync round-trip on a real device."
 updated: 2026-12-18
-commit: "G-V7 sqlx 0.7.4 -> 0.8.6 bump: server/Cargo.toml + regenerated Cargo.lock + PROGRESS.md (this commit)"
+commit: "a3da940 deploy(gw-server): homelab stack + release APK against 192.168.0.109:8090 (this commit)"
 ---
 
 # Progress log — GodzinyWyplaty
