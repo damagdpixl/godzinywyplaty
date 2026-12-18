@@ -21,11 +21,15 @@ echo "== APK =="
 cd "$ROOT"
 export JAVA_HOME
 # Guard: a stale jniLibs/*.so (e.g. copied from an older release) makes the Rust core reject the
-# request and the app show 0 h / 0,00 zł. The .so must be newer than the core sources.
-if [ -n "$(find core/src -name '*.rs' -newer app/src/main/jniLibs/arm64-v8a/libgodziny_core.so 2>/dev/null)" ]; then
-  echo "ERROR: app/src/main/jniLibs/arm64-v8a/libgodziny_core.so is older than core/src — rebuild the core first" >&2
-  exit 1
-fi
+# request and the app show 0 h / 0,00 zł. Compare the schema the core declares with the one the
+# packaged .so actually contains — a mtime check would false-positive on any touched source file.
+SO="$ROOT/app/src/main/jniLibs/arm64-v8a/libgodziny_core.so"
+for field in $(grep -o 'rename = "[a-zA-Z0-9]*"' "$ROOT/core/src/rules.rs" | sed 's/.*"\(.*\)"/\1/'); do
+  if ! grep -qa "$field" "$SO"; then
+    echo "ERROR: $SO does not contain the core field '$field' — rebuild the Rust core before packaging" >&2
+    exit 1
+  fi
+done
 "$GRADLE" assembleRelease --no-daemon -PauthBaseUrl="$AUTH_BASE_URL"
 
 echo "== dist/ =="
