@@ -5,6 +5,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${JAVA_HOME:?set JAVA_HOME to a JDK 17}"
 GRADLE="${GRADLE:-gradle}"
+# Release builds must point at the production server (app/build.gradle refuses to guess).
+: "${AUTH_BASE_URL:?set AUTH_BASE_URL to the production server base URL (e.g. https://host or http://192.168.0.109:8090)}"
 VERSION="$(grep -o 'versionName "[^"]*"' "$ROOT/app/build.gradle" | head -1 | cut -d'"' -f2)"
 
 echo "== Rust core (arm64 for the phone, x86_64 for the emulator) =="
@@ -24,7 +26,7 @@ if [ -n "$(find core/src -name '*.rs' -newer app/src/main/jniLibs/arm64-v8a/libg
   echo "ERROR: app/src/main/jniLibs/arm64-v8a/libgodziny_core.so is older than core/src — rebuild the core first" >&2
   exit 1
 fi
-"$GRADLE" assembleRelease --no-daemon
+"$GRADLE" assembleRelease --no-daemon -PauthBaseUrl="$AUTH_BASE_URL"
 
 echo "== dist/ =="
 mkdir -p dist
