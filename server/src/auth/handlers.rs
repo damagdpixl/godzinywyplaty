@@ -136,8 +136,40 @@ pub async fn register(
         .await?;
         tx.commit().await?;
         dev_mail(&email, "verify", &code);
+    } else {
+        // Re-registering an unverified address reissues a fresh code (there is no resend route),
+        // keeping the same 202 answer. A verified account gets no new code.
+        let existing: Option<(Uuid, Option<DateTime<Utc>>)> = sqlx::query_as(
+            "select id, email_verified_at from users where email = $1 and deleted_at is null",
+        )
+        .bind(&email)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some((user_id, verified_at)) = existing {
+            if verified_at.is_none() {
+                let code = tokens::new_code();
+                sqlx::query(
+                    "update email_tokens set used_at = clock_timestamp()
+                     where user_id = $1 and kind = 'verify' and used_at is null",
+                )
+                .bind(user_id)
+                .execute(&mut *tx)
+                .await?;
+                sqlx::query(
+                    "insert into email_tokens (user_id, kind, code_hash, expires_at)
+                     values ($1, 'verify', $2, clock_timestamp() + interval '1 minute' * $3)",
+                )
+                .bind(user_id)
+                .bind(tokens::code_hash(user_id, &code))
+                .bind(tokens::CODE_TTL_MINUTES)
+                .execute(&mut *tx)
+                .await?;
+                tx.commit().await?;
+                dev_mail(&email, "verify", &code);
+            }
+        }
     }
-    // An existing address gets the same answer and no mail: register never confirms an account.
+    // An existing address gets the same answer: register never confirms an account.
     Ok((
         StatusCode::ACCEPTED,
         Json(json!({ "status": "pending_verification" })),
@@ -169,21 +201,25 @@ pub async fn verify(
     let Some(row) = row else {
         return Err(ApiError::TokenInvalid);
     };
+    // Only the exact same code is idempotent. A wrong code on an already-used row must not
+    // return 204 (that would be a false success and an account-existence oracle).
+    if row.code_hash != tokens::code_hash(user_id, code) {
+        if row.used_at.is_none() && row.attempts < tokens::CODE_MAX_ATTEMPTS {
+            sqlx::query("update email_tokens set attempts = attempts + 1 where id = $1")
+                .bind(row.id)
+                .execute(&mut *tx)
+                .await?;
+            tx.commit().await?;
+        }
+        return Err(ApiError::TokenInvalid);
+    }
     if row.used_at.is_some() {
-        return Ok(StatusCode::NO_CONTENT); // idempotent: verifying twice is not an error
+        return Ok(StatusCode::NO_CONTENT); // idempotent: verifying twice with the same code is not an error
     }
     if row.expires_at <= Utc::now() {
         return Err(ApiError::TokenExpired);
     }
     if row.attempts >= tokens::CODE_MAX_ATTEMPTS {
-        return Err(ApiError::TokenInvalid);
-    }
-    if row.code_hash != tokens::code_hash(user_id, code) {
-        sqlx::query("update email_tokens set attempts = attempts + 1 where id = $1")
-            .bind(row.id)
-            .execute(&mut *tx)
-            .await?;
-        tx.commit().await?;
         return Err(ApiError::TokenInvalid);
     }
 
@@ -284,13 +320,12 @@ pub async fn refresh(
     let Some(row) = row else {
         return Err(ApiError::TokenInvalid);
     };
-    if row.expires_at <= Utc::now() {
-        return Err(ApiError::TokenExpired);
-    }
 
     if let Some(revoked_at) = row.revoked_at {
         // This token was already rotated. A live successor means rotation, not family revocation;
         // within the grace window it is a retry (client lost the response), otherwise it is theft.
+        // Expiry is checked here, after the revoked branch: an expired rotated token still counts
+        // as reuse and revokes the whole family.
         let (live_successor,): (bool,) = sqlx::query_as(
             "select exists(select 1 from refresh_tokens
                            where family = $1 and issued_at > $2 and revoked_at is null)",
@@ -300,12 +335,15 @@ pub async fn refresh(
         .fetch_one(&mut *tx)
         .await?;
         let fresh = Utc::now() - revoked_at <= Duration::seconds(tokens::REFRESH_GRACE_SECS);
-        if !live_successor || !fresh {
+        if !live_successor || !fresh || row.expires_at <= Utc::now() {
             revoke_family(&mut tx, row.family).await?;
             tx.commit().await?;
             return Err(ApiError::TokenInvalid);
         }
     } else {
+        if row.expires_at <= Utc::now() {
+            return Err(ApiError::TokenExpired);
+        }
         sqlx::query("update refresh_tokens set revoked_at = clock_timestamp() where id = $1")
             .bind(row.id)
             .execute(&mut *tx)
@@ -445,11 +483,15 @@ pub async fn reset_confirm(
     }
 
     let hash = hash_password(&body.password)?;
-    sqlx::query("update users set password_hash = $1 where id = $2")
-        .bind(&hash)
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
+    // Possession of the reset code proves mailbox control, so the address counts as verified.
+    sqlx::query(
+        "update users set password_hash = $1, email_verified_at = coalesce(email_verified_at, now())
+         where id = $2",
+    )
+    .bind(&hash)
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("update email_tokens set used_at = now() where id = $1")
         .bind(row.id)
         .execute(&mut *tx)
@@ -640,6 +682,17 @@ pub async fn delete_account(
         Err(tokens::AccessError::Invalid) => return Err(ApiError::TokenInvalid),
     };
     let mut tx = state.pool.begin().await?;
+    // Lock and require a live user: a replay (or concurrent replay) of DELETE /account must get
+    // the same 401 as /me and must not append another erasure row.
+    let live: Option<(Uuid,)> = sqlx::query_as(
+        "select id from users where id = $1 and deleted_at is null for update",
+    )
+    .bind(user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if live.is_none() {
+        return Err(ApiError::TokenInvalid);
+    }
     sqlx::query("insert into erasure_log (user_id) values ($1)")
         .bind(user_id)
         .execute(&mut *tx)

@@ -250,6 +250,22 @@ internal fun TapField(label: String, value: String, onClick: () -> Unit, modifie
 
 // ---------- validated inputs (commit on every valid change) ----------
 
+/**
+ * Field text when `initial` changes from outside (sync-pulled settings). Keeps the user's own
+ * typing when its canonical value is already `initial` (e.g. "31,5" → "31.50"); otherwise shows
+ * the new value. Pure so the sync rule is JVM-testable.
+ */
+internal fun syncedFieldText(
+    initial: String,
+    lastSynced: String,
+    text: String,
+    canonical: (String) -> String?,
+): String = when {
+    initial == lastSynced -> text
+    canonical(text) == initial -> text
+    else -> initial
+}
+
 @Composable
 private fun ValidatedInput(
     label: String,
@@ -258,10 +274,20 @@ private fun ValidatedInput(
     keyboard: KeyboardType,
     errorText: String,
     parse: (String) -> Boolean,
+    canonical: (String) -> String?,
     commit: (String) -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf(initial) }
     var bad by rememberSaveable { mutableStateOf(false) }
+    var lastSynced by rememberSaveable { mutableStateOf(initial) }
+    LaunchedEffect(initial) {
+        val next = syncedFieldText(initial, lastSynced, text, canonical)
+        if (next != text) {
+            text = next
+            bad = false
+        }
+        lastSynced = initial
+    }
     PaperInput(
         value = text,
         onValueChange = { v ->
@@ -289,6 +315,7 @@ internal fun MoneyField(label: String, initial: String, suffix: String? = null, 
         keyboard = KeyboardType.Decimal,
         errorText = stringResource(R.string.set_err_amount),
         parse = { Money.parseInput(it, scale) != null },
+        canonical = { Money.parseInput(it, scale) },
         commit = { v -> Money.parseInput(v, scale)?.let(onCommit) },
     )
 }
@@ -302,6 +329,7 @@ internal fun PercentField(label: String, initial: String, onCommit: (String) -> 
         keyboard = KeyboardType.Decimal,
         errorText = stringResource(R.string.set_err_percent),
         parse = { v -> Money.parseInput(v, 2)?.toBigDecimal()?.let { it <= BigDecimal(100) } == true },
+        canonical = { v -> Money.parseInput(v, 2)?.takeIf { BigDecimal(it) <= BigDecimal(100) } },
         commit = { v -> Money.parseInput(v, 2)?.let(onCommit) },
     )
 }
@@ -315,6 +343,7 @@ internal fun MinutesField(label: String, initial: String, onCommit: (Int) -> Uni
         keyboard = KeyboardType.Number,
         errorText = stringResource(R.string.set_err_minutes),
         parse = { v -> v.trim().toIntOrNull()?.let { it in 0..480 } == true },
+        canonical = { v -> v.trim().toIntOrNull()?.takeIf { it in 0..480 }?.toString() },
         commit = { v -> v.trim().toIntOrNull()?.let(onCommit) },
     )
 }
@@ -328,6 +357,7 @@ internal fun TimeField(label: String, initialMin: Int, onCommit: (Int) -> Unit) 
         keyboard = KeyboardType.Number,
         errorText = stringResource(R.string.set_err_time),
         parse = { parseTime(it) != null },
+        canonical = { v -> parseTime(v)?.let { formatTime(it) } },
         commit = { v -> parseTime(v)?.let(onCommit) },
     )
 }

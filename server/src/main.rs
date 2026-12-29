@@ -13,6 +13,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
 
     let cfg = Config::from_env();
+    let dev = std::env::var("GW_DEV_MODE").ok().as_deref() == Some("1");
+    if let Err(e) = gw_server::config::check_jwt_secret(&cfg.jwt_secret, dev) {
+        eprintln!("refusing to start: {e}");
+        std::process::exit(1);
+    }
+
     let pool = PgPoolOptions::new()
         .max_connections(10)
         .connect(&cfg.database_url)

@@ -178,7 +178,9 @@ object PayslipParser {
                 val m = label.find(line) ?: continue
                 matched = true
                 pick(line.substring(m.range.last + 1), spec.kind)?.let { return it to 0.9f }
-                if (i + 1 < lines.size) pick(lines[i + 1], spec.kind)?.let { return it to 0.55f }
+                if (i + 1 < lines.size && !isLabelLine(lines[i + 1])) {
+                    pick(lines[i + 1], spec.kind)?.let { return it to 0.55f }
+                }
                 break
             }
             if (matched || i + 1 >= lines.size) continue
@@ -193,6 +195,10 @@ object PayslipParser {
         }
         return null
     }
+
+    /** A line that names another field must never be read as the previous field's wrapped value. */
+    private fun isLabelLine(line: String): Boolean =
+        SPECS.any { spec -> spec.labels.any { it.containsMatchIn(line) } }
 
     /** First amount after the label; skips a leading percent column ("9,76% 543,09"). */
     private fun pick(tail: String, kind: Kind): String? {

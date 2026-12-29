@@ -4,9 +4,11 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${JAVA_HOME:?set JAVA_HOME to a JDK 17}"
-GRADLE="${GRADLE:-gradle}"
+GRADLE="${GRADLE:-$ROOT/gradlew}"
+if [ ! -x "$GRADLE" ]; then GRADLE=gradle; fi
 # Release builds must point at the production server (app/build.gradle refuses to guess).
 : "${AUTH_BASE_URL:?set AUTH_BASE_URL to the production server base URL (e.g. https://host or http://192.168.0.109:8090)}"
+[ -f "$ROOT/keystore.properties" ] || { echo "ERROR: keystore.properties missing (see docs/BUILD.md §3)" >&2; exit 1; }
 VERSION="$(grep -o 'versionName "[^"]*"' "$ROOT/app/build.gradle" | head -1 | cut -d'"' -f2)"
 
 echo "== Rust core (arm64 for the phone, x86_64 for the emulator) =="
@@ -23,12 +25,25 @@ export JAVA_HOME
 # Guard: a stale jniLibs/*.so (e.g. copied from an older release) makes the Rust core reject the
 # request and the app show 0 h / 0,00 zł. Compare the schema the core declares with the one the
 # packaged .so actually contains — a mtime check would false-positive on any touched source file.
-SO="$ROOT/app/src/main/jniLibs/arm64-v8a/libgodziny_core.so"
-for field in $(grep -o 'rename = "[a-zA-Z0-9]*"' "$ROOT/core/src/rules.rs" | sed 's/.*"\(.*\)"/\1/'); do
-  if ! grep -qa "$field" "$SO"; then
-    echo "ERROR: $SO does not contain the core field '$field' — rebuild the Rust core before packaging" >&2
+# Both ABIs (arm64-v8a for the phone, x86_64 for the emulator) must carry every field, and an
+# empty field list is a failure — the guard must never pass blind.
+FIELDS="$(grep -o 'rename = "[a-zA-Z0-9]*"' "$ROOT/core/src/rules.rs" | sed 's/.*"\(.*\)"/\1/' || true)"
+if [ -z "$FIELDS" ]; then
+  echo "ERROR: no schema fields found in core/src/rules.rs — the stale-.so guard cannot run" >&2
+  exit 1
+fi
+for abi in arm64-v8a x86_64; do
+  SO="$ROOT/app/src/main/jniLibs/$abi/libgodziny_core.so"
+  if [ ! -f "$SO" ]; then
+    echo "ERROR: $SO is missing — build the Rust core before packaging" >&2
     exit 1
   fi
+  for field in $FIELDS; do
+    if ! grep -qa "$field" "$SO"; then
+      echo "ERROR: $SO does not contain the core field '$field' — rebuild the Rust core before packaging" >&2
+      exit 1
+    fi
+  done
 done
 "$GRADLE" assembleRelease --no-daemon -PauthBaseUrl="$AUTH_BASE_URL"
 

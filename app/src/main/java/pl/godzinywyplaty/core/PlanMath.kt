@@ -54,19 +54,30 @@ fun resolvePlan(request: PlanRequest, existing: List<Shift>, today: LocalDate): 
     return PlanResult(dates, skippedWorked, skippedPlanned, toOverwrite)
 }
 
-/** planned = true shifts. Ids are deterministic, so re-planning a day replaces instead of duplicating. */
+/** planned = true shifts. Ids are date-based, so re-planning a day replaces instead of duplicating. */
 fun buildShifts(
     result: PlanResult,
     request: PlanRequest,
-    idSeed: String,
     paidBreak: Boolean = true,
 ): List<Shift> = result.dates.map { date ->
     Shift(
-        id = "plan-$idSeed-$date",
+        id = "plan-$date",
         date = date,
         startMin = request.startMin,
         endMin = request.endMin,
         paidBreak = paidBreak,
         planned = true,
     )
+}
+
+/**
+ * Legacy planned rows superseded by [written]: same date, different id. The apply path tombstones
+ * them so re-planning with "overwrite" leaves exactly one planned row per date.
+ */
+internal fun supersededPlanned(existing: List<Shift>, written: List<Shift>): List<String> {
+    val dates = written.map { it.date }.toSet()
+    val ids = written.map { it.id }.toSet()
+    return existing
+        .filter { it.planned && !it.deleted && it.date in dates && it.id !in ids }
+        .map { it.id }
 }

@@ -4,7 +4,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -112,5 +114,133 @@ class AuthClientTest {
         assertEquals("server_error", (res.exceptionOrNull() as AuthException).code)
         assertEquals("r1", store.value?.refresh)
         assertTrue(auth.state().value is AuthState.SignedIn)
+    }
+
+    @Test
+    fun verifyAndResetConfirmSendEmailPrefixedToken() = runBlocking {
+        val bodies = mutableListOf<Pair<String, JSONObject>>()
+        val wire = Wire { _, url, body, _ ->
+            if (url.endsWith("/auth/verify") || url.endsWith("/auth/reset/confirm")) {
+                bodies += url.substringAfterLast("/auth/") to JSONObject(body.orEmpty())
+                HttpResult(204, "")
+            } else HttpResult(200, "{}")
+        }
+        val auth = authOn(wire)
+
+        assertTrue(auth.verify("a@b.pl", "123456").isSuccess)
+        assertEquals("verify", bodies.last().first)
+        assertEquals("a@b.pl:123456", bodies.last().second.getString("token"))
+
+        assertTrue(auth.resetConfirm("a@b.pl", "654321", "new password").isSuccess)
+        assertEquals("reset/confirm", bodies.last().first)
+        val reset = bodies.last().second
+        assertEquals("a@b.pl:654321", reset.getString("token"))
+        assertEquals("new password", reset.getString("password"))
+
+        val callsBefore = wire.calls.size
+        val res = auth.verify("   ", "123456")
+        assertTrue(res.isFailure)
+        assertEquals("token_invalid", (res.exceptionOrNull() as AuthException).code)
+        assertEquals(callsBefore, wire.calls.size)
+    }
+
+    @Test
+    fun logoutDuringRefreshDropsRotatedTokens() = runBlocking {
+        val store = MemoryTokens()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val wire = Wire { _, url, _, bearer ->
+            when {
+                url.endsWith("/auth/login") -> HttpResult(200, LOGIN_BODY)
+                url.endsWith("/auth/refresh") -> {
+                    started.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                    HttpResult(200, """{"access":"a2","refresh":"r2","expires_in":900}""")
+                }
+                url.endsWith("/auth/logout") -> HttpResult(204, "")
+                bearer == "a1" -> HttpResult(401, """{"error":"token_expired"}""")
+                else -> HttpResult(200, "{}")
+            }
+        }
+        val auth = authOn(wire, store)
+        assertTrue(auth.login("a@b.pl", "password1234", "Pixel").isSuccess)
+
+        val job = async(Dispatchers.IO) { runCatching { auth.call("GET", "/me") } }
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        auth.logout()
+        release.countDown()
+        job.await()
+
+        assertNull(store.value)
+        assertEquals(AuthState.SignedOut, auth.state().value)
+    }
+
+    @Test
+    fun loginDuringRefreshKeepsNewLogin() = runBlocking {
+        val store = MemoryTokens()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val wire = Wire { _, url, body, bearer ->
+            when {
+                url.endsWith("/auth/login") ->
+                    if (body.orEmpty().contains("new@b.pl")) {
+                        HttpResult(
+                            200,
+                            """{"access":"a3","refresh":"r3","expires_in":900,"user":{"id":"u","email":"new@b.pl","verified":true}}""",
+                        )
+                    } else {
+                        HttpResult(200, LOGIN_BODY)
+                    }
+                url.endsWith("/auth/refresh") -> {
+                    started.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                    HttpResult(200, """{"access":"a2","refresh":"r2","expires_in":900}""")
+                }
+                bearer == "a1" -> HttpResult(401, """{"error":"token_expired"}""")
+                else -> HttpResult(200, "{}")
+            }
+        }
+        val auth = authOn(wire, store)
+        assertTrue(auth.login("a@b.pl", "password1234", "Pixel").isSuccess)
+
+        val job = async(Dispatchers.IO) { runCatching { auth.call("GET", "/me") } }
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        assertTrue(auth.login("new@b.pl", "password1234", "Pixel").isSuccess)
+        release.countDown()
+        job.await()
+
+        assertEquals("r3", store.value?.refresh)
+        assertEquals(AuthState.SignedIn("new@b.pl"), auth.state().value)
+    }
+
+    @Test
+    fun tokenSaveRunsOffCallerThread() = runBlocking {
+        val store = RecordingTokens()
+        val wire = Wire { _, url, _, _ ->
+            if (url.endsWith("/auth/login")) HttpResult(200, LOGIN_BODY) else HttpResult(200, "{}")
+        }
+        val auth = authOn(wire, store)
+
+        assertTrue(auth.login("a@b.pl", "password1234", "Pixel").isSuccess)
+
+        assertEquals(1, store.saveThreads.size)
+        assertTrue(store.saveThreads.single() != Thread.currentThread().name)
+        assertTrue(auth.state().value is AuthState.SignedIn)
+    }
+
+    @Test
+    fun failedTokenSaveDoesNotExposeAccess() = runBlocking {
+        val store = RecordingTokens(failSave = true)
+        val bearers = mutableListOf<String?>()
+        val wire = Wire { _, url, _, bearer ->
+            bearers += bearer
+            if (url.endsWith("/auth/login")) HttpResult(200, LOGIN_BODY) else HttpResult(200, "{}")
+        }
+        val auth = authOn(wire, store)
+
+        assertTrue(auth.login("a@b.pl", "password1234", "Pixel").isFailure)
+        assertTrue(runCatching { auth.call("GET", "/me") }.isSuccess)
+        assertFalse("a1" in bearers)
+        assertEquals(AuthState.SignedOut, auth.state().value)
     }
 }

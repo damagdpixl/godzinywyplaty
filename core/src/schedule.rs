@@ -24,8 +24,19 @@ pub struct Day {
 }
 
 impl Day {
-    pub fn worked(&self) -> Result<i64, String> {
-        let mut total = 0;
+    /// Validated segments with the unpaid break trimmed off the end of the last segment
+    /// (spilling into earlier segments when it is longer), the same model Kotlin uses for
+    /// `breakPaid == false` in docs/contracts.md. Worked minutes, night minutes and the
+    /// overtime tail all come from this single normalized view.
+    fn worked_segments(&self) -> Result<Vec<(i64, i64)>, String> {
+        if !(1..=7).contains(&self.dow) {
+            return Err(format!("bad dow {} (expected 1..=7)", self.dow));
+        }
+        if self.break_min < 0 {
+            return Err(format!("bad breakMin {} (dow {})", self.break_min, self.dow));
+        }
+        let mut out = Vec::with_capacity(self.segments.len());
+        let mut total: i64 = 0;
         for s in &self.segments {
             if s.start_min < 0 || s.end_min > 1440 || s.start_min > s.end_min {
                 return Err(format!(
@@ -33,18 +44,37 @@ impl Day {
                     s.start_min, s.end_min, self.dow
                 ));
             }
-            total += s.end_min - s.start_min;
+            out.push((s.start_min, s.end_min));
+            total = total.saturating_add(s.end_min - s.start_min);
         }
-        Ok((total - self.break_min).max(0))
+        let mut left = self.break_min.min(total);
+        for (start, end) in out.iter_mut().rev() {
+            if left == 0 {
+                break;
+            }
+            let take = (*end - *start).min(left);
+            *end -= take;
+            left -= take;
+        }
+        Ok(out)
+    }
+
+    pub fn worked(&self) -> Result<i64, String> {
+        Ok(self
+            .worked_segments()?
+            .iter()
+            .map(|(start, end)| end - start)
+            .sum())
     }
 
     /// Overtime is the tail of the day's worked minutes. Returns (total, minutes inside the night
     /// window) so art. 151¹ can pay 100 % for overtime at night and 50 % for the rest.
     pub fn overtime(&self, norm: i64, (from, to): (i64, i64)) -> (i64, i64) {
-        let worked = match self.worked() {
+        let segments = match self.worked_segments() {
             Ok(v) => v,
             Err(_) => return (0, 0),
         };
+        let worked: i64 = segments.iter().map(|(start, end)| end - start).sum();
         let ot = (worked - norm).max(0);
         if ot == 0 {
             return (0, 0);
@@ -56,14 +86,14 @@ impl Day {
         };
         let mut left = ot;
         let mut night = 0;
-        for s in self.segments.iter().rev() {
+        for &(start, end) in segments.iter().rev() {
             if left == 0 {
                 break;
             }
-            let take = (s.end_min - s.start_min).min(left);
-            let a = s.end_min - take;
+            let take = (end - start).min(left);
+            let a = end - take;
             for (w0, w1) in parts {
-                night += (s.end_min.min(w1) - a.max(w0)).max(0);
+                night += (end.min(w1) - a.max(w0)).max(0);
             }
             left -= take;
         }
@@ -72,15 +102,19 @@ impl Day {
 
     /// Minutes inside [from, to) of the local clock; the window wraps midnight when from > to.
     pub fn night(&self, (from, to): (i64, i64)) -> i64 {
+        let segments = match self.worked_segments() {
+            Ok(v) => v,
+            Err(_) => return 0,
+        };
         let parts = if from <= to {
             [(from, to), (0, 0)]
         } else {
             [(from, 1440), (0, to)]
         };
         let mut total = 0;
-        for s in &self.segments {
+        for &(start, end) in &segments {
             for (a, b) in parts {
-                total += (s.end_min.min(b) - s.start_min.max(a)).max(0);
+                total += (end.min(b) - start.max(a)).max(0);
             }
         }
         total
@@ -156,5 +190,68 @@ mod tests {
         assert_eq!((ot, night), (360, 120));
         let (ot, night) = day(&[(0, 540)]).overtime(480, window); // 09:00, night part 00:00-06:00
         assert_eq!((ot, night), (60, 0));
+    }
+
+    #[test]
+    fn rejects_bad_dow() {
+        let mut d = day(&[(360, 840)]);
+        for bad in [0, 8, -1] {
+            d.dow = bad;
+            assert!(d.worked().is_err(), "dow {bad} must be rejected");
+        }
+        for dow in 1..=7 {
+            d.dow = dow;
+            assert_eq!(d.worked().unwrap(), 480);
+        }
+    }
+
+    #[test]
+    fn rejects_negative_break_and_survives_a_huge_break() {
+        let mut d = day(&[(360, 840)]);
+        d.break_min = -1;
+        assert!(d.worked().is_err());
+        d.break_min = i64::MIN;
+        assert!(
+            d.worked().is_err(),
+            "i64::MIN must not overflow into extra paid minutes"
+        );
+        d.break_min = i64::MAX;
+        assert_eq!(d.worked().unwrap(), 0, "a huge break clamps to zero, no overflow");
+        assert_eq!(d.night((1320, 360)), 0);
+        assert_eq!(d.overtime(480, (1320, 360)), (0, 0));
+    }
+
+    #[test]
+    fn break_is_trimmed_from_the_end_for_night_and_overtime() {
+        // Night shift with an unpaid break: the break comes off the tail of the last segment,
+        // so night minutes can never exceed worked minutes.
+        let mut night_shift = day(&[(0, 360)]);
+        night_shift.dow = 2;
+        night_shift.break_min = 60;
+        assert_eq!(night_shift.worked().unwrap(), 300);
+        assert_eq!(night_shift.night((1320, 360)), 300);
+
+        // 11 h on the clock with a 30 min unpaid break -> 10.5 h worked; the overtime tail
+        // is the last 150 min [1260, 1410), and 90 of those are inside the night window.
+        let mut late = day(&[(780, 1440)]);
+        late.break_min = 30;
+        assert_eq!(late.worked().unwrap(), 630);
+        assert_eq!(late.overtime(480, (1320, 360)), (150, 90));
+        assert_eq!(late.night((1320, 360)), 90);
+    }
+
+    #[test]
+    fn break_spills_into_earlier_segments() {
+        // 120 min across two short segments minus a 100 min break: the last segment
+        // disappears and the leftover 40 min come off the earlier segment.
+        let mut d = day(&[(360, 420), (480, 540)]);
+        d.break_min = 100;
+        assert_eq!(d.worked().unwrap(), 20);
+        assert_eq!(d.night((0, 1440)), 20);
+
+        let mut night = day(&[(1320, 1380), (1380, 1440)]);
+        night.break_min = 30;
+        assert_eq!(night.worked().unwrap(), 90);
+        assert_eq!(night.night((1320, 360)), 90);
     }
 }

@@ -23,9 +23,10 @@ paper.
 
 - **Shift log.** Pick a start and end time (or a one-tap preset such as 6–14 or 22–06); the app
   splits the shift at midnight and counts night hours itself.
-- **Polish pay rules.** Night bonus (20 % of the minimum rate by default), overtime 50 % for the
-  first two hours a day and 100 % after, Saturday allowance, Sunday and holiday premiums, ZUS,
-  health contribution, PIT — including the under-26 relief, PPK and deductions such as MultiSport.
+- **Polish pay rules.** Night bonus (20 % of the minimum rate by default), overtime 50 % on an
+  ordinary working day and 100 % at night, on Sundays and holidays (art. 151¹ of the Labour Code),
+  Saturday allowance, Sunday and holiday premiums, ZUS, health contribution, PIT — including the
+  under-26 relief — and deductions such as MultiSport.
 - **A monthly number you can trust.** The main screen shows *do wypłaty* for the current month; the
   month screen breaks it down in the same order as the payslip.
 - **Payslip check.** Photograph the paper payslip; on-device OCR reads it, and the app shows where
@@ -52,6 +53,7 @@ against a real payslip to the grosz. The interface is Kotlin/Compose.
 - One job per install. The optional account only mirrors shifts to a server — it is not a tool for
   several employers (see [docs/ROADMAP.md](docs/ROADMAP.md)).
 - Sick leave, holiday leave and multi-employer settlements are not modelled yet.
+- PPK is not calculated yet — the payroll returns `ppk` 0.00.
 
 ## Privacy
 
@@ -60,7 +62,7 @@ against a real payslip to the grosz. The interface is Kotlin/Compose.
 - A payslip photo is read on the device by ML Kit and never uploaded; the recognised text is only
   kept while you look at the comparison screen.
 - With an account, the server stores the e-mail, an Argon2id hash of the password and the synced
-  shifts. Nothing else.
+  shifts, settings and month additions. Nothing else.
 
 ## Account (optional)
 
@@ -82,14 +84,16 @@ The server is in `server/` (Rust, axum, Postgres). Five commands:
 git clone https://github.com/damagdpixl/godzinywyplaty
 cd godzinywyplaty/server
 docker compose up -d
-cargo run
+GW_DEV_MODE=1 cargo run
 curl -s http://localhost:8081/health
 ```
 
-This is a development server only: the verification and reset code is printed in the `cargo run`
-output instead of being e-mailed, and the app is compiled with the emulator's dev host
-(`http://10.0.2.2:8081/api/v1`). There is no production host and no in-app server setting yet — the
-app is built with that emulator address.
+Verification and reset codes are printed in the `GW_DEV_MODE=1 cargo run` output instead of being
+e-mailed. `GW_DEV_MODE=1` allows the dev default `JWT_SECRET`; without it the server refuses to start
+unless `JWT_SECRET` is set to a random value of at least 32 characters.
+Releases are built with `-PauthBaseUrl=https://godziny.nazarii.space` (a public host in front of the
+homelab server; the API routes sit at its root), while debug builds default to `http://10.0.2.2:8081`.
+There is still no in-app server setting — the server address is chosen at build time.
 
 ## Install
 
@@ -102,15 +106,16 @@ app is built with that emulator address.
 ## Build
 
 See [docs/BUILD.md](docs/BUILD.md) — JDK 17, Gradle 8.7, Android SDK 34, NDK 26.3 and Rust with the
-`aarch64-linux-android` target. `scripts/build_all.sh` produces a signed APK in `dist/`.
+`aarch64-linux-android` target. `scripts/build_all.sh` produces a signed APK in `dist/` (it needs
+`JAVA_HOME` and `AUTH_BASE_URL`, see the build doc).
 
 The release APK is built for `arm64-v8a`, is 16 KB-page compatible and is signed with a personal
 keystore that is not in the repository.
 
 ## Roadmap
 
-[docs/ROADMAP.md](docs/ROADMAP.md) — v1.1 polish, v1.2 more pay rules, v1.3 optional accounts with a
-self-hosted server (development build).
+[docs/ROADMAP.md](docs/ROADMAP.md) — v1.0–v1.3 shipped (1.3 added optional accounts and sync against
+the public host); what is still open is listed there.
 
 ## License
 

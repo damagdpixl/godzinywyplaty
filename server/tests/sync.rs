@@ -154,6 +154,39 @@ async fn push_two_rows_then_pull_from_zero_returns_them() {
 }
 
 #[tokio::test]
+async fn unchanged_repush_of_live_shift_is_applied() {
+    let Some((pool, router)) = setup().await else {
+        return;
+    };
+    let tok = token(user(&pool).await);
+    let now = Utc::now().timestamp_millis();
+
+    let (status, body) = send(
+        &router,
+        push_req(&tok, json!({"shifts": [shift("x", now, false)]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(sorted(&body["applied"]), vec!["x"]);
+    assert!(body["conflicts"].as_array().unwrap().is_empty());
+
+    // The 1.3.1 client re-sends every local shift on every sync; an identical live row at the
+    // same timestamp must be applied, not reported as a conflict.
+    let (status, body) = send(
+        &router,
+        push_req(&tok, json!({"shifts": [shift("x", now, false)]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(sorted(&body["applied"]), vec!["x"]);
+    assert!(body["conflicts"].as_array().unwrap().is_empty());
+
+    let (_, body) = send(&router, pull_req(&tok, 0)).await;
+    assert_eq!(body["shifts"].as_array().unwrap().len(), 1);
+    assert_eq!(body["shifts"][0]["updatedAt"], now);
+}
+
+#[tokio::test]
 async fn stale_push_conflicts_and_keeps_existing() {
     let Some((pool, router)) = setup().await else {
         return;
@@ -320,6 +353,56 @@ async fn more_than_500_shifts_is_rejected() {
     let (status, body) = send(&router, push_req(&tok, json!({"shifts": shifts}))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["error"], "too_many_shifts");
+}
+
+#[tokio::test]
+async fn more_than_500_additions_is_rejected() {
+    let Some((pool, router)) = setup().await else {
+        return;
+    };
+    let tok = token(user(&pool).await);
+    let now = Utc::now().timestamp_millis();
+    let additions: Vec<Value> = (0..501)
+        .map(|i| {
+            json!({
+                "month": format!("2026-{:02}", (i % 12) + 1),
+                "payload": {},
+                "updatedAt": now,
+            })
+        })
+        .collect();
+
+    let (status, body) = send(&router, push_req(&tok, json!({"additions": additions}))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "too_many_additions");
+}
+
+#[tokio::test]
+async fn deleted_user_token_is_rejected() {
+    let Some((pool, router)) = setup().await else {
+        return;
+    };
+    let user_id = user(&pool).await;
+    let tok = token(user_id);
+    let now = Utc::now().timestamp_millis();
+
+    sqlx::query("delete from users where id = $1")
+        .bind(user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (status, body) = send(
+        &router,
+        push_req(&tok, json!({"shifts": [shift("x", now, false)]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"], "token_invalid");
+
+    let (status, body) = send(&router, pull_req(&tok, 0)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"], "token_invalid");
 }
 
 #[tokio::test]

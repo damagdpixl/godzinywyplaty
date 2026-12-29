@@ -7,6 +7,7 @@ import pl.godzinywyplaty.core.PlanRequest
 import pl.godzinywyplaty.core.Shift
 import pl.godzinywyplaty.core.buildShifts
 import pl.godzinywyplaty.core.resolvePlan
+import pl.godzinywyplaty.core.supersededPlanned
 import java.time.DayOfWeek
 import java.time.LocalDate
 
@@ -97,20 +98,42 @@ class PlanMathTest {
     @Test
     fun `ids are unique and the paid break flag is applied`() {
         val req = request(weeks = 3)
-        val shifts = buildShifts(resolvePlan(req, emptyList(), longAgo), req, "seed")
+        val shifts = buildShifts(resolvePlan(req, emptyList(), longAgo), req)
 
         assertEquals(18, shifts.size)
         assertEquals(18, shifts.map { it.id }.toSet().size)
         assertTrue(shifts.all { it.planned && it.paidBreak })
-        assertEquals("plan-seed-2026-11-02", shifts.first().id)
-        assertTrue(buildShifts(resolvePlan(req, emptyList(), longAgo), req, "seed", paidBreak = false).none { it.paidBreak })
+        assertEquals("plan-2026-11-02", shifts.first().id)
+        assertTrue(buildShifts(resolvePlan(req, emptyList(), longAgo), req, paidBreak = false).none { it.paidBreak })
+    }
+
+    @Test
+    fun `overwrite replaces legacy seeded planned rows`() {
+        val existing = listOf(
+            shift(monday, planned = true, id = "plan-old-2026-11-02"),
+            shift(monday.plusDays(1), planned = false, id = "worked"),
+        )
+        val req = request(weekdays = monFri, overwritePlanned = true)
+
+        val result = resolvePlan(req, existing, longAgo)
+        val written = buildShifts(result, req)
+
+        assertEquals(listOf("plan-old-2026-11-02"), supersededPlanned(existing, written))
+        // Simulate Repo apply: tombstone superseded ids, upsert written rows by id.
+        val stale = supersededPlanned(existing, written).toSet()
+        val rows = LinkedHashMap<String, Shift>()
+        existing.filterNot { it.id in stale }.forEach { rows[it.id] = it }
+        written.forEach { rows[it.id] = it }
+        assertEquals(1, rows.values.count { it.date == monday && it.planned })
+        assertEquals(existing[1], rows["worked"])
+        assertTrue(rows.values.groupBy { it.date }.values.all { day -> day.count { it.planned } <= 1 })
     }
 
     @Test
     fun `an end before the start is accepted as an overnight shift`() {
         val req = request(weekdays = monFri, startMin = 22 * 60, endMin = 6 * 60)
 
-        val shifts = buildShifts(resolvePlan(req, emptyList(), longAgo), req, "night")
+        val shifts = buildShifts(resolvePlan(req, emptyList(), longAgo), req)
 
         assertEquals(5, shifts.size)
         assertTrue(shifts.all { it.overnight && it.startMin == 1320 && it.endMin == 360 })

@@ -82,6 +82,9 @@ object MonthRequest {
             .filter { !it.planned && it.date.year == year && it.date.monthValue == month }
             .sortedBy { it.date }
 
+        // One `days` entry per calendar date: two shifts on one date share the 8 h daily norm.
+        val byDay = linkedMapOf<LocalDate, JSONArray>()
+
         for (shift in monthShifts) {
             val segments = ArrayList<Pair<LocalDate, JSONObject>>()
             val absEnd = if (shift.overnight) shift.endMin + 1440 else shift.endMin
@@ -99,36 +102,45 @@ object MonthRequest {
                 }
                 cur = dayBase + segEnd
             }
-            // unpaid break shortens the last segment
+            // unpaid break consumes the last segments backwards, so a short post-midnight part spills over
             if (!shift.paidBreak && shift.breakMin > 0 && segments.isNotEmpty()) {
-                val (d, seg) = segments.last()
-                val segStart = seg.getInt("startMin")
-                val segEnd = seg.getInt("endMin")
-                val shortened = maxOf(segStart, segEnd - shift.breakMin)
-                segments[segments.lastIndex] = d to JSONObject().put("startMin", segStart).put("endMin", shortened)
+                var remaining = shift.breakMin
+                for (i in segments.indices.reversed()) {
+                    if (remaining <= 0) break
+                    val (d, seg) = segments[i]
+                    val segStart = seg.getInt("startMin")
+                    val segEnd = seg.getInt("endMin")
+                    val cut = minOf(segEnd - segStart, remaining)
+                    remaining -= cut
+                    if (segEnd - segStart - cut <= 0) {
+                        segments.removeAt(i)
+                    } else {
+                        segments[i] = d to JSONObject().put("startMin", segStart).put("endMin", segEnd - cut)
+                    }
+                }
             }
 
-            // group segments by their calendar day (a shift crossing midnight yields two days)
-            val byDay = linkedMapOf<LocalDate, JSONArray>()
             for ((d, seg) in segments) {
                 if (seg.getInt("endMin") <= seg.getInt("startMin")) continue
                 byDay.getOrPut(d) { JSONArray() }.put(seg)
             }
-            for ((d, segs) in byDay) {
-                days.put(
-                    JSONObject()
-                        .put("date", d.toString())
-                        .put("dow", d.dayOfWeek.value)
-                        .put("holiday", settings.holidays.contains(d))
-                        .put("segments", segs)
-                )
-            }
+        }
+
+        for ((d, segs) in byDay) {
+            days.put(
+                JSONObject()
+                    .put("date", d.toString())
+                    .put("dow", d.dayOfWeek.value)
+                    .put("holiday", settings.holidays.contains(d))
+                    .put("segments", segs)
+            )
         }
 
         val settingsJson = JSONObject()
             .put("rate", settings.rate)
             .put("minimumRate", settings.minimumRate)
-            .put("nightBase", settings.nightBase)
+            // The Rust rules accept only "rate" as the own-rate night base; "minimum" is anything else.
+            .put("nightBase", if (settings.nightBase == "own") "rate" else settings.nightBase)
             .put("nightPercent", settings.nightPercent)
             .put("nightFromMin", settings.nightFromMin)
             .put("nightToMin", settings.nightToMin)

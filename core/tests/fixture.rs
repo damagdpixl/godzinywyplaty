@@ -320,3 +320,197 @@ fn bad_requests_come_back_as_json_errors() {
     .to_string());
     assert!(negative["error"].as_str().unwrap().contains("bad segment"));
 }
+
+fn error_of(v: &Value) -> String {
+    let r = run(&v.to_string());
+    r["error"]
+        .as_str()
+        .unwrap_or_else(|| panic!("expected an error, got {r}"))
+        .to_string()
+}
+
+fn night_shift_days() -> Value {
+    json!([
+        { "dow": 1, "segments": [ { "startMin": 1320, "endMin": 1440 } ] },
+        { "dow": 2, "segments": [ { "startMin": 0, "endMin": 360 } ] }
+    ])
+}
+
+#[test]
+fn night_base_rate_uses_the_own_rate() {
+    // T-14 / CC-1: the app sends nightBase "rate" for the stored "own" setting; that must
+    // pay the own rate, not the minimum. 8 h at night: 480 x 31.50 x 20 % = 50.40.
+    let mut v = with_days(night_shift_days());
+    v["settings"]["nightBase"] = json!("rate");
+    let rate = run(&v.to_string());
+    assert_eq!(rate["hours"]["night"], "8.00");
+    assert_eq!(
+        line_amounts(&rate),
+        vec![
+            ("Wynagrodzenie zasadnicze".to_string(), "252.00".to_string()),
+            ("Wyn. godziny nocne".to_string(), "50.40".to_string()),
+        ]
+    );
+    assert_eq!(rate["brutto"], "302.40");
+
+    // Same request on the minimum base: 480 x 27.3073 x 20 % = 43.69.
+    v["settings"]["nightBase"] = json!("minimum");
+    let minimum = run(&v.to_string());
+    assert_eq!(
+        line_amounts(&minimum)[1],
+        ("Wyn. godziny nocne".to_string(), "43.69".to_string())
+    );
+    assert_eq!(minimum["brutto"], "295.69");
+
+    // "own" is what the app sends for the same setting; the core accepts it as an alias.
+    v["settings"]["nightBase"] = json!("own");
+    let own = run(&v.to_string());
+    assert_eq!(
+        line_amounts(&own)[1],
+        ("Wyn. godziny nocne".to_string(), "50.40".to_string())
+    );
+    assert_eq!(own["brutto"], "302.40");
+}
+
+#[test]
+fn night_shift_with_unpaid_break_never_exceeds_worked_hours() {
+    // CC-3 A: 22:00-24:00 + 00:00-06:00 with a 60 min unpaid break on day 2.
+    // Worked = 120 + (360 - 60) = 420 min = 7.00 h, and night is 7.00 h too (was 8.00,
+    // more than worked). Night pay 420 x 27.3073 x 20 % = 38.23 (was 43.69).
+    let v = run(&with_days(json!([
+        { "dow": 1, "segments": [ { "startMin": 1320, "endMin": 1440 } ] },
+        { "dow": 2, "segments": [ { "startMin": 0, "endMin": 360 } ], "breakMin": 60 }
+    ]))
+    .to_string());
+    assert_eq!(v["hours"]["worked"], "7.00");
+    assert_eq!(v["hours"]["night"], "7.00");
+    assert_eq!(
+        line_amounts(&v),
+        vec![
+            ("Wynagrodzenie zasadnicze".to_string(), "220.50".to_string()),
+            ("Wyn. godziny nocne".to_string(), "38.23".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn overtime_tail_with_unpaid_break_is_trimmed_first() {
+    // CC-3 B: 780..1440 (11 h) with a 30 min unpaid break -> 630 worked (10.50 h); the
+    // overtime tail is the last 150 min [1260, 1410). [1320, 1410) = 90 min at night,
+    // 60 min at 50 %: bonus (60 x 50 % + 90 x 100 %) x 31.50 = 63.00 (was 70.88).
+    let v = run(&with_days(json!([
+        { "dow": 1, "segments": [ { "startMin": 780, "endMin": 1440 } ], "breakMin": 30 }
+    ]))
+    .to_string());
+    assert_eq!(v["hours"]["worked"], "10.50");
+    assert_eq!(v["hours"]["overtime50"], "1.00");
+    assert_eq!(v["hours"]["overtime100"], "1.50");
+    assert_eq!(v["hours"]["night"], "1.50");
+    assert_eq!(
+        line_amounts(&v),
+        vec![
+            ("Wynagrodzenie zasadnicze".to_string(), "330.75".to_string()),
+            ("Wyn. godziny nadliczbowe".to_string(), "78.75".to_string()),
+            ("Wyn. godziny nocne".to_string(), "8.19".to_string()),
+            ("Dodatek nadliczbowe".to_string(), "63.00".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn negative_settings_and_amounts_come_back_as_json_errors() {
+    // CC-6: the app can never send negative values, so the FFI must reject them too.
+    let mut v: Value = serde_json::from_str(FIXTURE).unwrap();
+    v["settings"]["rate"] = json!("-31.50");
+    assert!(error_of(&v).contains("negative rate"));
+
+    let mut v: Value = serde_json::from_str(FIXTURE).unwrap();
+    v["settings"]["nightPercent"] = json!("-20");
+    assert!(error_of(&v).contains("negative nightPercent"));
+
+    let mut v: Value = serde_json::from_str(FIXTURE).unwrap();
+    v["settings"]["overtimeDayPercent"] = json!("150");
+    assert!(error_of(&v).contains("above 100 %"));
+
+    let mut v: Value = serde_json::from_str(FIXTURE).unwrap();
+    v["bonuses"] = json!([{ "name": "Korekta", "amount": "-10.00" }]);
+    assert!(error_of(&v).contains("negative amount for Korekta"));
+
+    let mut v: Value = serde_json::from_str(FIXTURE).unwrap();
+    v["extras"] = json!([{ "name": "Ekwiwalent", "amount": "-1.00", "inBrutto": false, "inNetto": true }]);
+    assert!(error_of(&v).contains("negative amount for Ekwiwalent"));
+
+    let mut v: Value = serde_json::from_str(FIXTURE).unwrap();
+    v["deductions"] = json!([{ "name": "MultiSport", "amount": "-1.00" }]);
+    assert!(error_of(&v).contains("negative amount for MultiSport"));
+}
+
+#[test]
+fn bad_dow_and_bad_break_min_come_back_as_json_errors() {
+    // CC-7: dow is 1..=7; anything else is a bad request, not an ordinary working day.
+    for dow in [0, 8, -1] {
+        let v = with_days(json!([
+            { "dow": dow, "segments": [ { "startMin": 360, "endMin": 840 } ] }
+        ]));
+        let err = error_of(&v);
+        assert!(err.contains("bad dow"), "dow {dow}: {err}");
+    }
+
+    // CC-2: a negative break is never paid time, and i64::MIN must not overflow.
+    let mut v = with_days(json!([
+        { "dow": 1, "segments": [ { "startMin": 360, "endMin": 840 } ], "breakMin": -1 }
+    ]));
+    assert!(error_of(&v).contains("bad breakMin"));
+    v["days"][0]["breakMin"] = json!(i64::MIN);
+    assert!(error_of(&v).contains("bad breakMin"));
+    // i64::MAX cannot overflow into paid time: the break simply covers the day.
+    v["days"][0]["breakMin"] = json!(i64::MAX);
+    let r = run(&v.to_string());
+    assert_eq!(r["hours"]["worked"], "0.00");
+    assert_eq!(r["brutto"], "0.00");
+}
+
+#[test]
+fn overflowing_numbers_come_back_as_json_errors() {
+    // CC-8: 922337203685477.5807 is the largest amount that fits i64 at 1/10000 zł.
+    let mut empty = with_days(json!([]));
+    for key in ["rate", "minimumRate", "saturdayFlat", "pitRelief"] {
+        empty["settings"][key] = json!("922337203685477.5807");
+    }
+    let ok = run(&empty.to_string());
+    assert!(ok["error"].is_null(), "the i64 boundary still parses: {ok}");
+    assert_eq!(ok["brutto"], "0.00");
+
+    for bad in ["922337203685477.5808", "922337203685477.9999"] {
+        let mut v = with_days(json!([]));
+        v["settings"]["rate"] = json!(bad);
+        let err = error_of(&v);
+        assert!(err.contains("number too long"), "{bad}: {err}");
+    }
+
+    // A huge rate over a full month no longer truncates the i64 cast to a wrapped amount.
+    let mut v: Value = serde_json::from_str(FIXTURE).unwrap();
+    v["settings"]["rate"] = json!("922337203685477.5807");
+    v["settings"]["minimumRate"] = json!("922337203685477.5807");
+    let err = error_of(&v);
+    assert!(err.contains("amount out of range"), "{err}");
+}
+
+#[test]
+fn percent_with_extra_decimals_rounds_once() {
+    // CC-9: 9.76495 % is 976 units (9.76 %), not 977 as the old parse-then-divide gave.
+    let plain = run(&with_days(night_shift_days()).to_string());
+    assert_eq!(
+        line_amounts(&plain)[1],
+        ("Wyn. godziny nocne".to_string(), "43.69".to_string())
+    );
+
+    let mut v = with_days(night_shift_days());
+    v["settings"]["nightPercent"] = json!("9.76495");
+    let r = run(&v.to_string());
+    // 480 x 27.3073 x 9.76 % = 21.32 (double rounding would have paid 21.34).
+    assert_eq!(
+        line_amounts(&r)[1],
+        ("Wyn. godziny nocne".to_string(), "21.32".to_string())
+    );
+}

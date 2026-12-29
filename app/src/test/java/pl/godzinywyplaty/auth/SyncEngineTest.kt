@@ -33,32 +33,52 @@ class SyncEngineTest {
         private var all = initial
         private val _shifts = MutableStateFlow(initial.filterNot { it.deleted })
         private val _settings = MutableStateFlow(settings)
-        private val docs = HashMap(additions)
+        private val _additions = MutableStateFlow(additions.mapKeys { it.key.toString() })
+        var failNextShifts = false
+        var failAdditions = false
+        var lastReadThread: String? = null
 
         override val shifts: StateFlow<List<Shift>> = _shifts
         override val settings: StateFlow<Settings> = _settings
+        override val additions: StateFlow<Map<String, MonthAdditions>> = _additions
 
-        override fun allShifts(): List<Shift> = all
+        override fun allShifts(): List<Shift> {
+            lastReadThread = Thread.currentThread().name
+            return all
+        }
 
-        override fun additionsFor(month: YearMonth): MonthAdditions = docs[month] ?: MonthAdditions()
+        override fun additionsFor(month: YearMonth): MonthAdditions =
+            _additions.value[month.toString()] ?: MonthAdditions()
 
-        override fun allAdditions(): Map<YearMonth, MonthAdditions> = docs.toMap()
+        override fun allAdditions(): Map<YearMonth, MonthAdditions> =
+            _additions.value.entries.mapNotNull { (key, doc) ->
+                runCatching { YearMonth.parse(key) }.getOrNull()?.let { it to doc }
+            }.toMap()
 
-        override fun saveAdditions(month: YearMonth, additions: MonthAdditions) {
-            val current = docs[month] ?: MonthAdditions()
-            docs[month] = additions.copy(
+        override fun saveAdditions(month: YearMonth, additions: MonthAdditions): Boolean {
+            if (failAdditions) return false
+            val current = additionsFor(month)
+            val next = HashMap(_additions.value)
+            next[month.toString()] = additions.copy(
                 updatedAt = docStamp(additions.updatedAt, current.updatedAt, System.currentTimeMillis()),
             )
+            _additions.value = next
+            return true
         }
 
         override fun saveShift(shift: Shift) = Unit
 
-        override fun saveShifts(shifts: List<Shift>) {
+        override fun saveShifts(shifts: List<Shift>): Boolean {
+            if (failNextShifts) {
+                failNextShifts = false
+                return false
+            }
             val byId = LinkedHashMap<String, Shift>()
             all.forEach { byId[it.id] = it }
             shifts.forEach { byId[it.id] = it }
             all = byId.values.toList()
             _shifts.value = all.filterNot { it.deleted }
+            return true
         }
 
         override fun deleteShift(id: String) = Unit
@@ -208,5 +228,63 @@ class SyncEngineTest {
         assertEquals(300L, repo.additionsFor(november).updatedAt)
         assertEquals("new", repo.additionsFor(december).bonuses.single().name)
         assertEquals(200L, repo.additionsFor(december).updatedAt)
+    }
+
+    @Test
+    fun failedShiftWriteKeepsCursorAndRetriesSamePage() = runBlocking {
+        val repo = FakeRepo(listOf(shift("a", updatedAt = 100)))
+        repo.failNextShifts = true
+        val cursor = MemoryCursor(5)
+        val wire = syncWire { method, _ ->
+            if (method == "PUT") HttpResult(200, """{"applied":[],"conflicts":[],"serverTime":1}""")
+            else HttpResult(200, """{"serverTime":2,"next":7,"shifts":[${row("b", 200)}]}""")
+        }
+        val engine = engineFor(repo, wire, cursor)
+
+        val first = engine.syncNow()
+        assertTrue(first.isFailure)
+        assertEquals("io_error", (first.exceptionOrNull() as AuthException).code)
+        assertEquals(5L, cursor.value)
+        assertEquals(listOf("a"), repo.allShifts().map { it.id })
+
+        assertTrue(engine.syncNow().isSuccess)
+        assertEquals(7L, cursor.value)
+        assertEquals(2, wire.calls.count { it == "GET http://test/sync?since=5" })
+        assertEquals(setOf("a", "b"), repo.allShifts().map { it.id }.toSet())
+    }
+
+    @Test
+    fun failedAdditionsWriteKeepsCursor() = runBlocking {
+        val repo = FakeRepo()
+        repo.failAdditions = true
+        val cursor = MemoryCursor(5)
+        val wire = syncWire { method, _ ->
+            if (method == "PUT") HttpResult(200, """{"applied":[],"conflicts":[],"serverTime":1}""")
+            else HttpResult(
+                200,
+                """{"serverTime":2,"next":9,"shifts":[],"additions":[""" +
+                    """{"month":"2026-12","payload":{"bonuses":[{"name":"b","amount":"1"}]},"updatedAt":200}]}""",
+            )
+        }
+        val engine = engineFor(repo, wire, cursor)
+
+        val res = engine.syncNow()
+        assertTrue(res.isFailure)
+        assertEquals("io_error", (res.exceptionOrNull() as AuthException).code)
+        assertEquals(5L, cursor.value)
+        assertTrue(repo.additionsFor(YearMonth.of(2026, 12)).bonuses.isEmpty())
+    }
+
+    @Test
+    fun syncRunsOffCallerThread() = runBlocking {
+        val repo = FakeRepo(listOf(shift("a", updatedAt = 100)))
+        val wire = syncWire { method, _ ->
+            if (method == "PUT") HttpResult(200, """{"applied":[],"conflicts":[],"serverTime":1}""")
+            else HttpResult(200, """{"serverTime":2,"next":7,"shifts":[]}""")
+        }
+        engineFor(repo, wire).syncNow().getOrThrow()
+
+        val reader = repo.lastReadThread
+        assertTrue(reader != null && reader != Thread.currentThread().name)
     }
 }

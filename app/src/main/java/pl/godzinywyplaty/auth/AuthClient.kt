@@ -2,10 +2,12 @@ package pl.godzinywyplaty.auth
 
 import android.content.Context
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.Locale
 
@@ -29,14 +31,15 @@ class AuthClient private constructor(private val session: AuthSession) {
 
     suspend fun register(email: String, password: String): Result<Unit> = session.register(email, password)
 
-    suspend fun verify(code: String): Result<Unit> = session.verify(code)
+    suspend fun verify(email: String, code: String): Result<Unit> = session.verify(email, code)
 
     suspend fun login(email: String, password: String, device: String): Result<Unit> =
         session.login(email, password, device)
 
     suspend fun resetRequest(email: String): Result<Unit> = session.resetRequest(email)
 
-    suspend fun resetConfirm(code: String, password: String): Result<Unit> = session.resetConfirm(code, password)
+    suspend fun resetConfirm(email: String, code: String, password: String): Result<Unit> =
+        session.resetConfirm(email, code, password)
 
     suspend fun logout() = session.logout()
 
@@ -73,6 +76,13 @@ internal class AuthSession(
     /** One refresh at a time, process-wide; concurrent 401s wait here instead of stampeding. */
     private val gate = Mutex()
 
+    /** Guards [access], [epoch] and [_state]; [epoch] lets an in-flight refresh detect logout/login. */
+    private val stateLock = Any()
+    private var epoch = 0L
+
+    /** Serializes token-store reads/writes (Keystore + fsync) and keeps them on Dispatchers.IO. */
+    private val storeGate = Mutex()
+
     suspend fun register(email: String, password: String): Result<Unit> = attempt {
         expect(
             api.request(
@@ -84,14 +94,17 @@ internal class AuthSession(
         pendingEmail = email.trim()
     }
 
-    suspend fun verify(code: String): Result<Unit> = attempt {
-        expect(api.request("POST", "/auth/verify", JSONObject().put("token", codeToken(code))))
+    suspend fun verify(email: String, code: String): Result<Unit> = attempt {
+        expect(api.request("POST", "/auth/verify", JSONObject().put("token", codeToken(email, code))))
+        pendingEmail = null
     }
 
-    private fun codeToken(code: String): String {
-        val who = pendingEmail?.takeIf { it.isNotBlank() }
-            ?: (state().value as? AuthState.SignedIn)?.email
-            ?: return code.trim()
+    private fun codeToken(email: String?, code: String): String {
+        val who = listOfNotNull(
+            email?.trim()?.takeIf { it.isNotBlank() },
+            pendingEmail?.trim()?.takeIf { it.isNotBlank() },
+            (state().value as? AuthState.SignedIn)?.email?.trim()?.takeIf { it.isNotBlank() },
+        ).firstOrNull() ?: throw AuthException("token_invalid", "missing email")
         return "$who:${code.trim()}"
     }
 
@@ -104,10 +117,19 @@ internal class AuthSession(
         val body = JSONObject(res.body)
         val user = body.optJSONObject("user")
         val who = user?.optString("email").orEmpty().ifEmpty { email }
-        access = body.getString("access")
-        tokens.save(Tokens(body.getString("refresh"), who))
-        // Login is gated by 403 not_verified, so a signed-in session is verified unless the server says otherwise.
-        _state.value = AuthState.SignedIn(who, user?.optBoolean("verified", true) ?: true)
+        val rotated = Tokens(body.getString("refresh"), who)
+        val bearer = body.getString("access")
+        // Save before publishing the bearer: a failed save must not leave a half-signed-in session.
+        storeGate.withLock {
+            withContext(Dispatchers.IO) { tokens.save(rotated) }
+            synchronized(stateLock) {
+                access = bearer
+                epoch++
+                pendingEmail = null
+                // Login is gated by 403 not_verified, so a signed-in session is verified unless the server says otherwise.
+                _state.value = AuthState.SignedIn(who, user?.optBoolean("verified", true) ?: true)
+            }
+        }
     }
 
     suspend fun resetRequest(email: String): Result<Unit> = attempt {
@@ -115,14 +137,20 @@ internal class AuthSession(
         pendingEmail = email.trim()
     }
 
-    suspend fun resetConfirm(code: String, password: String): Result<Unit> = attempt {
-        expect(api.request("POST", "/auth/reset/confirm", JSONObject().put("token", codeToken(code)).put("password", password)))
+    suspend fun resetConfirm(email: String, code: String, password: String): Result<Unit> = attempt {
+        expect(
+            api.request(
+                "POST", "/auth/reset/confirm",
+                JSONObject().put("token", codeToken(email, code)).put("password", password),
+            )
+        )
+        pendingEmail = null
         wipe() // every family is revoked server-side
     }
 
     /** Local logout always succeeds: losing the network must not strand the user signed in. */
     suspend fun logout() {
-        val refresh = tokens.load()?.refresh
+        val refresh = storeGate.withLock { withContext(Dispatchers.IO) { tokens.load() } }?.refresh
         if (refresh != null) {
             try {
                 api.request("POST", "/auth/logout", JSONObject().put("refresh", refresh))
@@ -153,7 +181,12 @@ internal class AuthSession(
     /** true when a usable access token is now in memory. 5xx/IO keeps tokens; a 401 wipe is final. */
     private suspend fun refresh(stale: String?): Boolean = gate.withLock {
         if (access != null && access != stale) return true // someone else refreshed while we queued
-        val saved = tokens.load() ?: run { wipe(); return false }
+        val started = synchronized(stateLock) { epoch }
+        val saved = storeGate.withLock { withContext(Dispatchers.IO) { tokens.load() } }
+        if (saved == null) {
+            if (synchronized(stateLock) { epoch } == started) wipe()
+            return false
+        }
         val res = try {
             api.request("POST", "/auth/refresh", JSONObject().put("refresh", saved.refresh))
         } catch (e: CancellationException) {
@@ -161,18 +194,34 @@ internal class AuthSession(
         } catch (e: Exception) {
             throw AuthException("io_error", e.message ?: "network")
         }
+        if (synchronized(stateLock) { epoch } != started) return false // logout/login won the race
         if (res.code == 401) { wipe(); return false } // token_invalid: re-login, keep her shifts
         if (res.code !in 200..299) throw failure(res) // 5xx: keep tokens, retry later
         val body = JSONObject(res.body)
-        access = body.getString("access")
-        tokens.save(Tokens(body.getString("refresh"), saved.email)) // rotation
-        true
+        val rotated = Tokens(body.getString("refresh"), saved.email)
+        storeGate.withLock {
+            if (synchronized(stateLock) { epoch } != started) {
+                false
+            } else {
+                withContext(Dispatchers.IO) { tokens.save(rotated) } // rotation
+                synchronized(stateLock) {
+                    if (epoch == started) {
+                        access = body.getString("access")
+                        true
+                    } else false
+                }
+            }
+        }
     }
 
-    private fun wipe() {
-        access = null
-        tokens.clear()
-        _state.value = AuthState.SignedOut
+    private suspend fun wipe() {
+        synchronized(stateLock) {
+            access = null
+            epoch++
+            pendingEmail = null
+            _state.value = AuthState.SignedOut
+        }
+        storeGate.withLock { withContext(Dispatchers.IO) { tokens.clear() } }
     }
 
     private fun expect(res: HttpResult) {

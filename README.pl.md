@@ -23,8 +23,9 @@ co czyta się jednym spojrzeniem — i pozwala porównać własne wyliczenia z p
 - **Dziennik zmian.** Wybierasz godzinę początku i końca (albo gotowy preset 6–14 czy 22–06);
   aplikacja sama dzieli zmianę na północ i liczy godziny nocne.
 - **Polskie zasady wynagradzania.** Dodatek nocny (domyślnie 20 % stawki minimalnej), nadgodziny
-  50 % za pierwsze dwie godziny na dobę i 100 % dalej, dodatek sobotni, niedziele i święta, ZUS,
-  składka zdrowotna, PIT — także ulga dla osób do 26 lat, PPK oraz potrącenia, np. MultiSport.
+  50 % w zwykły dzień roboczy i 100 % w nocy, w niedzielę i święto (art. 151¹ k.p.), dodatek
+  sobotni, niedziele i święta, ZUS, składka zdrowotna, PIT — także ulga dla osób do 26 lat —
+  oraz potrącenia, np. MultiSport.
 - **Kwota, do której masz zaufanie.** Ekran główny pokazuje *do wypłaty* w tym miesiącu, a ekran
   miesiąca rozbija ją w kolejności takiej samej jak na pasku.
 - **Sprawdzenie paska.** Robisz zdjęcie papierowego paska; OCR czyta je na telefonie, a aplikacja
@@ -51,6 +52,7 @@ i są testowane na prawdziwym pasku co do grosza. Interfejs to Kotlin/Compose.
 - Jedna praca na instalację. Opcjonalne konto tylko kopiuje zmiany na serwer — to nie jest
   narzędzie dla kilku pracodawców (patrz [docs/ROADMAP.md](docs/ROADMAP.md)).
 - L4, urlop i rozliczenia z kilkoma pracodawcami nie są jeszcze obsługiwane.
+- PPK nie jest jeszcze liczone — silnik zwraca `ppk` 0.00.
 
 ## Prywatność
 
@@ -59,7 +61,8 @@ i są testowane na prawdziwym pasku co do grosza. Interfejs to Kotlin/Compose.
 - Zmiany leżą w prywatnym katalogu aplikacji (`shifts.json`), ustawienia w SharedPreferences.
 - Zdjęcie paska czyta ML Kit na telefonie i nic nie jest wysyłane; rozpoznany tekst żyje tylko
   wtedy, gdy patrzysz na ekran porównania.
-- Z kontem serwer trzyma e-mail, hash hasła (Argon2id) i skopiowane zmiany. Nic więcej.
+- Z kontem serwer trzyma e-mail, hash hasła (Argon2id) oraz skopiowane zmiany, ustawienia i dodatki
+  miesięczne. Nic więcej.
 
 ## Konto (opcjonalne)
 
@@ -68,7 +71,7 @@ aplikacja działa tak samo, a synchronizacja to przycisk, nie brama.
 
 - **Co robi.** Loguje i kopiuje zmiany na serwer, a potem ściąga wiersze zmienione od ostatniej
   synchronizacji. Serwer przechowuje też ustawienia i dodatki miesięczne; ta wersja synchronizuje
-  tylko zmiany, ręcznie — „Synchronizuj teraz”.
+  wszystkie trzy (zmiany, ustawienia, dodatki), ręcznie — „Synchronizuj teraz”.
 - **Twoje dane.** Zmiany zostają w `shifts.json` w telefonie, dopóki nie zsynchronizujesz. Serwer
   trzyma e-mail, hash hasła i skopiowane wiersze — żadnych zdjęć pasków, żadnej analityki.
 - **Wylogowanie** zabiera tokeny, a zmiany zostają.
@@ -81,14 +84,16 @@ Serwer jest w `server/` (Rust, axum, Postgres). Pięć poleceń:
 git clone https://github.com/damagdpixl/godzinywyplaty
 cd godzinywyplaty/server
 docker compose up -d
-cargo run
+GW_DEV_MODE=1 cargo run
 curl -s http://localhost:8081/health
 ```
 
-To serwer wyłącznie deweloperski: kod weryfikacji i resetu wypisuje się w konsoli `cargo run`
-zamiast przychodzić e-mailem, a aplikacja jest skompilowana z deweloperskim adresem emulatora
-(`http://10.0.2.2:8081/api/v1`). Nie ma hostingu produkcyjnego ani ustawienia serwera w aplikacji —
-aplikacja jest zbudowana z tym adresem emulatora.
+Kod weryfikacji i resetu wypisuje się w konsoli `GW_DEV_MODE=1 cargo run` zamiast przychodzić e-mailem.
+`GW_DEV_MODE=1` pozwala na domyślny dev-`JWT_SECRET`; bez niego serwer nie wystartuje, dopóki
+`JWT_SECRET` nie będzie losową wartością o długości co najmniej 32 znaków. Wydania są
+budowane z `-PauthBaseUrl=https://godziny.nazarii.space` (publiczny host przed serwerem w domowej
+sieci; trasy API są u korzenia), a buildy debug domyślnie dostają `http://10.0.2.2:8081`. W aplikacji
+nadal nie ma ustawienia serwera — adres wybiera się przy budowaniu.
 
 ## Instalacja
 
@@ -101,15 +106,16 @@ aplikacja jest zbudowana z tym adresem emulatora.
 ## Budowanie
 
 Instrukcja w [docs/BUILD.md](docs/BUILD.md) — JDK 17, Gradle 8.7, Android SDK 34, NDK 26.3 i Rust
-z targetem `aarch64-linux-android`. `scripts/build_all.sh` tworzy podpisany APK w `dist/`.
+z targetem `aarch64-linux-android`. `scripts/build_all.sh` tworzy podpisany APK w `dist/` (wymaga
+`JAVA_HOME` i `AUTH_BASE_URL`, patrz instrukcja).
 
 Wydanie jest budowane na `arm64-v8a`, obsługuje strony 16 KB i jest podpisane prywatnym kluczem,
 którego nie ma w repozytorium.
 
 ## Plan rozwoju
 
-[docs/ROADMAP.md](docs/ROADMAP.md) — 1.1 (dopracowanie), 1.2 (więcej zasad), 1.3 (opcjonalne konta
-z serwerem do samodzielnego hostowania — wersja deweloperska).
+[docs/ROADMAP.md](docs/ROADMAP.md) — 1.0–1.3 wydane (1.3 = opcjonalne konta i synchronizacja
+z publicznym hostem); co jeszcze otwarte, jest wypisane tam.
 
 ## Licencja
 

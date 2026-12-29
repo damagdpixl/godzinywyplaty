@@ -40,7 +40,7 @@ pub struct Settings {
 pub struct Rates {
     pub rate: i64,                       // 1/10000 zł per hour
     pub min_rate: i64,                   // 1/10000 zł per hour
-    pub use_night_min_rate: bool,        // nightBase == "minimum" (default) or "rate"
+    pub use_night_min_rate: bool,        // nightBase == "minimum" (default); "own" and legacy "rate" use the own rate
     pub night_pct: i64,                  // fraction × 10000
     pub ot_day_pct: i64,
     pub ot_night_pct: i64,
@@ -55,20 +55,43 @@ pub struct Rates {
 impl Settings {
     pub fn fixed(&self) -> Result<Rates, String> {
         Ok(Rates {
-            rate: money::parse(&self.rate)?,
-            min_rate: money::parse(&self.minimum_rate)?,
-            use_night_min_rate: self.night_base != "rate",
-            night_pct: money::parse_percent(&self.night_percent)?,
-            ot_day_pct: money::parse_percent(&self.overtime_day_percent)?,
-            ot_night_pct: money::parse_percent(&self.overtime_night_percent)?,
-            sunday_pct: money::parse_percent(&self.sunday_percent)?,
-            holiday_pct: money::parse_percent(&self.holiday_percent)?,
-            saturday_flat_grosz: money::to_grosz(money::parse(&self.saturday_flat)?),
-            pit_rate: money::parse_percent(&self.pit_rate)?,
-            pit_relief_grosz: money::to_grosz(money::parse(&self.pit_relief)?),
+            rate: money_amount("rate", &self.rate)?,
+            min_rate: money_amount("minimumRate", &self.minimum_rate)?,
+            // "own" is what the app sends; "rate" is the legacy wire name for the same choice.
+            use_night_min_rate: !matches!(self.night_base.as_str(), "own" | "rate"),
+            night_pct: percent("nightPercent", &self.night_percent)?,
+            ot_day_pct: percent("overtimeDayPercent", &self.overtime_day_percent)?,
+            ot_night_pct: percent("overtimeNightPercent", &self.overtime_night_percent)?,
+            sunday_pct: percent("sundayPercent", &self.sunday_percent)?,
+            holiday_pct: percent("holidayPercent", &self.holiday_percent)?,
+            saturday_flat_grosz: money::to_grosz(money_amount("saturdayFlat", &self.saturday_flat)?)?,
+            pit_rate: percent("pitRate", &self.pit_rate)?,
+            pit_relief_grosz: money::to_grosz(money_amount("pitRelief", &self.pit_relief)?)?,
             pit_under26: self.pit_under26,
         })
     }
+}
+
+/// Money string (1/10000 zł) that must not be negative: rates, flats and reliefs are
+/// never paid as minus amounts through the FFI.
+fn money_amount(name: &str, s: &str) -> Result<i64, String> {
+    let units = money::parse(s)?;
+    if units < 0 {
+        return Err(format!("negative {name}: {s}"));
+    }
+    Ok(units)
+}
+
+/// Percent string -> fraction × 10000, accepted only in 0..=100 %.
+fn percent(name: &str, s: &str) -> Result<i64, String> {
+    let pct = money::parse_percent(s)?;
+    if pct < 0 {
+        return Err(format!("negative {name}: {s}"));
+    }
+    if pct > 10_000 {
+        return Err(format!("{name} above 100 %: {s}"));
+    }
+    Ok(pct)
 }
 
 #[cfg(test)]
@@ -111,5 +134,36 @@ mod tests {
         assert!(r.use_night_min_rate);
         assert!(r.pit_under26);
         assert!(!settings("27.3073", "rate").fixed().unwrap().use_night_min_rate);
+        assert!(
+            !settings("27.3073", "own").fixed().unwrap().use_night_min_rate,
+            "\"own\" is the value the app sends for the own-rate night base"
+        );
+    }
+
+    #[test]
+    fn rejects_negative_and_over_100_percent_settings() {
+        let mut s = settings("27.3073", "own");
+        s.rate = "-31.50".to_string();
+        assert!(s.fixed().err().unwrap().contains("negative rate"));
+
+        let mut s = settings("27.3073", "own");
+        s.minimum_rate = "-1".to_string();
+        assert!(s.fixed().is_err());
+
+        let mut s = settings("27.3073", "own");
+        s.night_percent = "-5".to_string();
+        assert!(s.fixed().err().unwrap().contains("negative nightPercent"));
+
+        let mut s = settings("27.3073", "own");
+        s.overtime_day_percent = "150".to_string();
+        assert!(s.fixed().err().unwrap().contains("above 100 %"));
+
+        let mut s = settings("27.3073", "own");
+        s.saturday_flat = "-250.00".to_string();
+        assert!(s.fixed().is_err());
+
+        let mut s = settings("27.3073", "own");
+        s.pit_relief = "-300.00".to_string();
+        assert!(s.fixed().is_err());
     }
 }

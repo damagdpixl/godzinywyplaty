@@ -1,13 +1,14 @@
 # gw-server
 
 axum + SQLx backend for auth and sync. Contracts: `docs/auth-contract.md`,
-`docs/sync-contract.md`. Dev port is **8081** (8080 is taken on the dev box). This is a development
-build: no production host, no TLS, no mail provider.
+`docs/sync-contract.md`. Dev port is **8081** (8080 is taken on the dev box). Published at
+`https://godziny.nazarii.space` (Cloudflare tunnel → homelab `192.168.0.109:8090`); the server
+process itself has no TLS and no mail provider.
 
 ## Stack
 
 - `axum` 0.7 + `tokio`
-- `sqlx` 0.7 (`runtime-tokio-rustls`, Postgres, migrations run on boot)
+- `sqlx` 0.8 (`runtime-tokio-rustls`, Postgres, migrations run on boot)
 - `argon2`, `jsonwebtoken`, `sha2`, `rand`
 - Postgres 16 on host port **5433**, Mailpit UI on **8025** (SMTP **1025**)
 
@@ -19,12 +20,15 @@ From anywhere:
 git clone https://github.com/damagdpixl/godzinywyplaty
 cd godzinywyplaty/server
 docker compose up -d
-cargo run
+GW_DEV_MODE=1 cargo run
 curl -s http://localhost:8081/health
 ```
 
 `docker compose up -d` starts Postgres 16 on **5433** (user/db/password `gw`) and Mailpit on **8025**
-(SMTP **1025**). `cargo run` applies `migrations/` and listens on `0.0.0.0:8081`. No env is required.
+(SMTP **1025**). `cargo run` applies `migrations/` and listens on `0.0.0.0:8081`. For local dev use
+`GW_DEV_MODE=1 cargo run`, which allows the dev defaults; without `GW_DEV_MODE=1`, `JWT_SECRET` must
+be set explicitly to a random value of at least 32 characters or the server refuses to start
+(an empty, default, `CHANGE_ME…` or shorter secret aborts boot).
 
 ## Smoke test
 
@@ -53,7 +57,8 @@ curl -s -X POST http://localhost:8081/auth/login \
 | variable | default | meaning |
 |---|---|---|
 | `DATABASE_URL` | `postgres://gw:gw@localhost:5433/gw` | Postgres DSN |
-| `JWT_SECRET` | `dev-only-insecure-secret-change-me` | HS256 signing key — **must** be set outside dev |
+| `JWT_SECRET` | `dev-only-insecure-secret-change-me` | HS256 signing key — outside dev it must be set to a random value of ≥32 chars (empty/default/`CHANGE_ME`/short secrets abort startup) |
+| `GW_DEV_MODE` | unset | `1` allows the dev default `JWT_SECRET` for local `cargo run` |
 | `BIND` | `0.0.0.0:8081` | listen address |
 | `ACCESS_TTL_SECS` | `900` | access token lifetime |
 | `REFRESH_TTL_SECS` | `2592000` | refresh token lifetime (30 days) |
@@ -69,7 +74,7 @@ docker compose exec db psql -U gw -d gw -c 'select * from _sqlx_migrations;'
 
 ## Tests
 
-20 tests: 16 integration (`sqlx::test`, one isolated database each) and 4 unit. Integration tests are
+33 tests: 23 integration (`sqlx::test`, one isolated database each) and 10 unit. Integration tests are
 skipped when `DATABASE_URL` is unset, so run them against the compose database:
 
 ```sh
@@ -87,19 +92,22 @@ There is no mail provider. `dev_mail()` in `src/auth/handlers.rs` prints to the 
 
 `POST /auth/verify` and `POST /auth/reset/confirm` take `{"token":"<email>:<6 digits>"}` — the user
 types only the digits, the client joins them with the address. Codes live 15 minutes, allow 5 attempts,
-and verify is idempotent. Mailpit is started by compose for later, but nothing speaks SMTP to it yet.
+and verify is idempotent only for the same code. Re-registering an unverified address reissues a
+verify code with the same `202` answer; a successful `reset/confirm` also marks the e-mail verified.
+Mailpit is started by compose for later, but nothing speaks SMTP to it yet.
 
 ## Base path
 
-Routes are served at the root: `/health`, `/auth/*`, `/sync`. The Android app is compiled with
-`AUTH_BASE_URL = http://10.0.2.2:8081/api/v1` (`app/.../auth/AuthApi.kt`), so a reverse proxy must
-strip `/api/v1` until the two are aligned.
+Routes are served at the root: `/health`, `/auth/*`, `/sync`. Release 1.3.1 is built with
+`AUTH_BASE_URL=https://godziny.nazarii.space` (routes at the root, no path prefix); debug builds default to
+`http://10.0.2.2:8081` (`app/.../auth/AuthApi.kt`). No reverse-proxy path strip is needed.
 
 ## Container image
 
 ```sh
 docker build -t gw-server .
-docker run --rm -p 8081:8081 -e DATABASE_URL=postgres://gw:gw@host.docker.internal:5433/gw gw-server
+docker run --rm -p 8081:8081 -e DATABASE_URL=postgres://gw:gw@host.docker.internal:5433/gw \
+  -e JWT_SECRET="$(openssl rand -hex 32)" gw-server
 ```
 
 ## Layout

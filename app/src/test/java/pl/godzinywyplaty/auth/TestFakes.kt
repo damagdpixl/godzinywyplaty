@@ -17,6 +17,28 @@ internal class MemoryTokens(var value: Tokens? = null) : TokenStorage {
     }
 }
 
+/** Records the thread each store call ran on; can simulate a Keystore save failure. */
+internal class RecordingTokens(
+    var value: Tokens? = null,
+    private val failSave: Boolean = false,
+) : TokenStorage {
+    val saveThreads = mutableListOf<String>()
+    val clearThreads = mutableListOf<String>()
+
+    override fun load(): Tokens? = value
+
+    override fun save(tokens: Tokens) {
+        if (failSave) throw IllegalStateException("keystore gone")
+        saveThreads += Thread.currentThread().name
+        value = tokens
+    }
+
+    override fun clear() {
+        clearThreads += Thread.currentThread().name
+        value = null
+    }
+}
+
 /** Fake transport: records "METHOD url" lines and answers from [handler]. */
 internal class Wire(private val handler: (String, String, String?, String?) -> HttpResult) : Transport {
     val calls = mutableListOf<String>()
@@ -33,7 +55,7 @@ internal fun syncWire(answer: (method: String, url: String) -> HttpResult) =
         if (url.endsWith("/auth/login")) HttpResult(200, LOGIN_BODY) else answer(method, url)
     }
 
-internal fun authOn(wire: Wire, tokens: MemoryTokens = MemoryTokens()) =
+internal fun authOn(wire: Wire, tokens: TokenStorage = MemoryTokens()) =
     AuthClient(tokens, AuthApi("http://test", wire))
 
 internal fun shift(id: String, updatedAt: Long, deleted: Boolean = false) = Shift(

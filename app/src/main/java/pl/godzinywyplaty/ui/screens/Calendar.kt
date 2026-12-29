@@ -31,6 +31,7 @@ import pl.godzinywyplaty.core.PlanRequest
 import pl.godzinywyplaty.core.Shift
 import pl.godzinywyplaty.core.buildShifts
 import pl.godzinywyplaty.core.resolvePlan
+import pl.godzinywyplaty.core.supersededPlanned
 import pl.godzinywyplaty.ui.components.IconSticker
 import pl.godzinywyplaty.ui.components.PaperButton
 import pl.godzinywyplaty.ui.components.PaperChip
@@ -46,13 +47,14 @@ import java.time.YearMonth
 fun CalendarScreen(
     month: YearMonth,
     shifts: List<Shift>,
+    today: LocalDate,
     onMonthChange: (YearMonth) -> Unit,
     onDayClick: (LocalDate) -> Unit,
     onPlan: (List<Shift>) -> Unit,
+    onDeleteShift: (String) -> Unit,
     onEditShift: (Shift) -> Unit,
     onBack: () -> Unit,
 ) {
-    val today = remember { LocalDate.now() }
     var selectedStr by rememberSaveable(month.toString()) { mutableStateOf<String?>(null) }
     var rangeFrom by rememberSaveable { mutableStateOf<String?>(null) }
     var rangeTo by rememberSaveable { mutableStateOf<String?>(null) }
@@ -184,6 +186,7 @@ fun CalendarScreen(
                     rangeTo = null
                 },
                 onApply = { list ->
+                    supersededPlanned(shifts, list).forEach(onDeleteShift)
                     onPlan(list)
                     planOpen = false
                     rangeFrom = null
@@ -274,8 +277,7 @@ private fun PlanSheet(
         PaperButton(
             text = stringResource(R.string.plan_apply, result.dates.size),
             onClick = {
-                val seed = java.util.UUID.randomUUID().toString().take(8)
-                onApply(buildShifts(result, request, seed))
+                onApply(buildShifts(result, request))
             },
             enabled = result.dates.isNotEmpty(),
             modifier = Modifier.fillMaxWidth(),

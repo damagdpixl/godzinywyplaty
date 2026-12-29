@@ -143,7 +143,7 @@ fun AccountScreen(shifts: List<Shift>, onBack: () -> Unit) {
             password = ""
             email = email.trim()
             info = if (auth is AuthState.SignedIn) null else R.string.acct_verify_done
-        }) { client.verify(code.trim()) }
+        }) { client.verify(pendingEmail ?: (auth as? AuthState.SignedIn)?.email ?: email.trim(), code.trim()) }
     }
 
     val doResend: () -> Unit = {
@@ -167,7 +167,7 @@ fun AccountScreen(shifts: List<Shift>, onBack: () -> Unit) {
             password = ""
             email = email.trim()
             info = R.string.acct_reset_done
-        }) { client.resetConfirm(code.trim(), newPassword) }
+        }) { client.resetConfirm(email.trim(), code.trim(), newPassword) }
     }
 
     val doLogout: () -> Unit = {

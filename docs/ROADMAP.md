@@ -6,13 +6,17 @@ optional account, not about making the core depend on a server.
 | version | theme | state |
 |---|---|---|
 | **1.0** | shift log, PL pay rules, payslip check, widget, reminder, 4 languages | shipped |
-| **1.1** | motion & polish | next |
-| **1.2** | more pay rules, export | planned |
-| **2.0** | optional accounts + sync (blueprint below) | design only |
+| **1.1** | swipe-to-add rows, per-app language switch, straighter cards | shipped (v1.1.0) |
+| **1.2** | UI v2: light/dark theme, wheel time picker, pixel switch, island tabs, batch planner; 1.2.1: art. 151¹ overtime (50 % working day, 100 % night/Sunday/holiday) | shipped (v1.2.0 / v1.2.1) |
+| **1.3** | optional accounts + sync against the public host `https://godziny.nazarii.space` | shipped (v1.3.0 / v1.3.1) |
+| **next** | the open items below (accounts/sync blueprint is §2.0) | planned |
 
 ---
 
-## 1.1 — polish
+## Still open — polish and rules wish-list
+
+The 1.1 and 1.2 releases shipped other work (see the table and `git log`); the items below were
+sketched early and are **not built yet**:
 
 - **Add-shift button with life.** Keep the paper button, add one micro-interaction (tap squish +
   ink slab collapse, arrow nudge, or a short label swap). Owner picks from the mock sheet; see
@@ -22,9 +26,6 @@ optional account, not about making the core depend on a server.
 - **App lock.** Optional biometric/PIN gate (Keystore-backed) before the month screen.
 - **Backup file.** Export/import `shifts.json` + settings as one JSON through the system file picker.
 - **Plural audit.** Polish/Ukrainian/Russian plural forms in every counter (godzina/godziny/godzin).
-
-## 1.2 — pay rules and export
-
 - Sick leave (L4) and holiday leave (urlop) with their own rates and ZUS rules.
 - Holiday calendar import (`.ics`) instead of manual dates.
 - PPK employer part, union dues, and a per-month list of arbitrary deductions.
@@ -33,7 +34,11 @@ optional account, not about making the core depend on a server.
 
 ---
 
-## 2.0 — accounts and sync (blueprint, not implemented)
+## 2.0 — accounts and sync (implemented in 1.3.0 — reference blueprint)
+
+> The design below was the blueprint for the account system; `server/` implements it (see
+> `server/README.md`). The exact wire format and current behaviour are in `docs/auth-contract.md`
+> and `docs/sync-contract.md`; this section is kept as the original design record.
 
 ### Why
 
@@ -113,7 +118,7 @@ GET  /account/export                               -> a JSON file with everythin
 - **Logs:** never log tokens, passwords, emails in full; log user id only.
 - **RODO/GDPR:** export and hard delete endpoints, no third-party analytics, minimal retention.
 
-### Server blueprint (Rust, axum 0.8 + sqlx + argon2 + jsonwebtoken)
+### Server blueprint (Rust, axum 0.7 + sqlx + argon2 + jsonwebtoken)
 
 ```rust
 use argon2::{password_hash::{rand_core::OsRng, PasswordHash, SaltString}, Argon2, PasswordHasher, PasswordVerifier};

@@ -137,6 +137,16 @@ fun AddShiftScreen(
                 }
             }
             Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.add_planned),
+                    style = BodyStyle,
+                    color = ink,
+                    modifier = Modifier.weight(1f),
+                )
+                PaperSwitch(checked = planned, onCheckedChange = { planned = it })
+            }
+            Spacer(Modifier.height(14.dp))
             PaperInput(
                 value = note,
                 onValueChange = { note = it },

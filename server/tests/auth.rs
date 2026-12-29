@@ -212,6 +212,279 @@ async fn register_verify_login_me_refresh_reuse_logout(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn expired_rotated_refresh_revokes_family(pool: PgPool) {
+    let app = test_app(pool.clone());
+    let email = "expired-rotate@example.com";
+    register_and_verify(&pool, &app, email, PASSWORD).await;
+
+    let (status, body) = login(&app, email, PASSWORD).await;
+    assert_eq!(status, StatusCode::OK);
+    let first_refresh = body["refresh"].as_str().unwrap().to_string();
+
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/auth/refresh",
+        Some(json!({ "refresh": first_refresh })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let second_refresh = body["refresh"].as_str().unwrap().to_string();
+
+    // Expire only the rotated token; its revoked_at stays inside the 60 s grace window, so expiry
+    // alone must trigger reuse detection instead of the old token_expired early return.
+    let old_hash = tokens::refresh_hash(&first_refresh).unwrap();
+    sqlx::query("update refresh_tokens set expires_at = now() - interval '1 hour' where token_hash = $1")
+        .bind(old_hash)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/auth/refresh",
+        Some(json!({ "refresh": first_refresh })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"], "token_invalid");
+
+    // Reuse revoked the whole family, including the live successor.
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/auth/refresh",
+        Some(json!({ "refresh": second_refresh })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"], "token_invalid");
+}
+
+#[sqlx::test]
+async fn re_register_reissues_verify_code_for_unverified_account(pool: PgPool) {
+    let app = test_app(pool.clone());
+    let email = "stuck@example.com";
+
+    let (status, first_body) = send(
+        &app,
+        "POST",
+        "/auth/register",
+        Some(json!({ "email": email, "password": PASSWORD })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+
+    let (user_id,): (Uuid,) = sqlx::query_as("select id from users where email = $1")
+        .bind(email)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    // Expire the first code so the account is stuck like after the 15-minute TTL.
+    sqlx::query(
+        "update email_tokens set expires_at = now() - interval '1 minute'
+         where user_id = $1 and kind = 'verify'",
+    )
+    .bind(user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, again_body) = send(
+        &app,
+        "POST",
+        "/auth/register",
+        Some(json!({ "email": email, "password": PASSWORD })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(again_body, first_body);
+
+    let (unused,): (i64,) = sqlx::query_as(
+        "select count(*) from email_tokens
+         where user_id = $1 and kind = 'verify' and used_at is null",
+    )
+    .bind(user_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(unused, 1, "exactly one active verify code after re-register");
+    let (fresh,): (i64,) = sqlx::query_as(
+        "select count(*) from email_tokens
+         where user_id = $1 and kind = 'verify' and used_at is null and expires_at > now()",
+    )
+    .bind(user_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(fresh, 1, "the reissued verify code must be unexpired");
+
+    sqlx::query(
+        "update email_tokens set code_hash = $1
+         where user_id = $2 and kind = 'verify' and used_at is null",
+    )
+    .bind(tokens::code_hash(user_id, CODE))
+    .bind(user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/auth/verify",
+        Some(json!({ "token": format!("{email}:{CODE}") })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, _) = login(&app, email, PASSWORD).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // A verified account gets no new code on re-register.
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/auth/register",
+        Some(json!({ "email": email, "password": PASSWORD })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let (unused,): (i64,) = sqlx::query_as(
+        "select count(*) from email_tokens
+         where user_id = $1 and kind = 'verify' and used_at is null",
+    )
+    .bind(user_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(unused, 0);
+}
+
+#[sqlx::test]
+async fn reset_confirm_verifies_email_and_allows_login(pool: PgPool) {
+    let app = test_app(pool.clone());
+    let email = "unverified-reset@example.com";
+
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/auth/register",
+        Some(json!({ "email": email, "password": PASSWORD })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+
+    // Never verified: the right password is still 403 not_verified.
+    let (status, body) = login(&app, email, PASSWORD).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "not_verified");
+
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/auth/reset/request",
+        Some(json!({ "email": email })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+
+    let (user_id,): (Uuid,) = sqlx::query_as("select id from users where email = $1")
+        .bind(email)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "update email_tokens set code_hash = $1
+         where user_id = $2 and kind = 'reset' and used_at is null",
+    )
+    .bind(tokens::code_hash(user_id, CODE))
+    .bind(user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let new_password = "brand new strong password";
+    // A wrong reset code is still rejected.
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/auth/reset/confirm",
+        Some(json!({ "token": format!("{email}:000000"), "password": "wrong code password" })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"], "token_invalid");
+
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/auth/reset/confirm",
+        Some(json!({ "token": format!("{email}:{CODE}"), "password": new_password })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, body) = login(&app, email, new_password).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["user"]["verified"], true);
+}
+
+#[sqlx::test]
+async fn verify_is_idempotent_only_for_the_same_code(pool: PgPool) {
+    let app = test_app(pool.clone());
+    let email = "verify-idem@example.com";
+    register_and_verify(&pool, &app, email, PASSWORD).await;
+
+    // Wrong code after verification must be rejected, not a false 204.
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/auth/verify",
+        Some(json!({ "token": format!("{email}:000000") })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"], "token_invalid");
+
+    // The exact same token stays idempotent.
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/auth/verify",
+        Some(json!({ "token": format!("{email}:{CODE}") })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // An unknown address with a valid-looking code is still 401.
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/auth/verify",
+        Some(json!({ "token": format!("nobody@example.com:{CODE}") })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"], "token_invalid");
+}
+
+#[sqlx::test]
 async fn weak_password_is_rejected(pool: PgPool) {
     let app = test_app(pool);
     let (status, body) = send(
@@ -251,7 +524,8 @@ async fn register_and_reset_do_not_reveal_accounts(pool: PgPool) {
     assert_eq!(second_status, StatusCode::ACCEPTED);
     assert_eq!(first_body, second_body);
 
-    // A second register must not create a user or a new code.
+    // A second register must not create a user. For an unverified account it reissues a code
+    // (covered by re_register_reissues_verify_code_for_unverified_account); the answer is identical.
     let (users,): (i64,) = sqlx::query_as("select count(*) from users where email = $1")
         .bind(email)
         .fetch_one(&pool)
@@ -382,6 +656,11 @@ async fn delete_account_erases_user_and_rows(pool: PgPool) {
 
     let (status, _) = send(&router, "DELETE", "/account", None, Some(&access)).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // Replaying DELETE /account with the same still-valid access token is 401 and adds no row.
+    let (status, body) = send(&router, "DELETE", "/account", None, Some(&access)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"], "token_invalid");
 
     let left: (i64,) = sqlx::query_as("select count(*) from users where email = $1")
         .bind(email)

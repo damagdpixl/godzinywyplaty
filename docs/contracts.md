@@ -31,8 +31,8 @@ object NativeCalc {
     "nightPercent": "20",
     "nightFromMin": 1320,
     "nightToMin": 360,
-    "overtimeFirst2hPercent": "50",
-    "overtimeBeyondPercent": "100",
+    "overtimeDayPercent": "50",
+    "overtimeNightPercent": "100",
     "sundayPercent": "100",
     "holidayPercent": "100",
     "saturdayFlat": "250.00",
@@ -59,12 +59,23 @@ object NativeCalc {
 
 Rules of the request:
 
+- `nightBase`: the app stores and syncs `"minimum"` or `"own"`; the engine uses the own `rate` when
+  the wire value is `"own"` or its legacy alias `"rate"` (the client currently maps `"own"` to
+  `"rate"` on the wire) and `minimumRate` for anything else, including `"minimum"` and a missing value.
 - `dow`: 1 = Monday … 7 = Sunday. **Kotlin computes it**, Rust never reads dates.
 - `segments` are already split at local midnight by Kotlin: a 22:00–06:00 shift becomes
   `{startMin:1320,endMin:1440}` on day 1 and `{startMin:0,endMin:360}` on day 2.
   `startMin`/`endMin` are minutes from local midnight, `0 <= x <= 1440`.
-- Break minutes are subtracted once per **shift**, i.e. Kotlin subtracts them from the last segment
-  when `breakPaid == false`; when `breakPaid == true` the request is unchanged and `breakMin` is 0.
+- Break minutes are subtracted once per **shift**: when `breakPaid == false` Kotlin trims them off
+  the end of the shift (spilling into the preceding day segment if the last one is shorter) and
+  drops empty segments; when `breakPaid == true` the request is unchanged and `breakMin` is 0.
+  A day may also carry `breakMin` directly (unpaid minutes): the engine trims it off the tail of the
+  day's last segment, spilling backwards into earlier segments (clamped at 0), before worked, night
+  and overtime are computed. Kotlin itself does not send `breakMin` on days.
+- Validation: `dow` is `1..=7`, `breakMin >= 0`, money amounts (rates, `saturdayFlat`, `pitRelief`,
+  bonuses, extras, deductions) are non-negative, percents are `0..=100`, segments satisfy
+  `0 <= startMin <= endMin <= 1440`, and the night window is inside `0..=1440`; any violation returns
+  `{"error": "..."}` and never panics.
 - `extras` with `inBrutto:false, inNetto:true` are added after netto (clothing, meals).
 - `deductions` are subtracted from netto to get `doWyplaty` (MultiSport, PPK advance, union).
 - Rounding: each money line is rounded half-up to grosz once; the totals are sums of rounded lines.
@@ -94,7 +105,7 @@ Sunday/holiday, extras with `inBrutto:true`.
 
 ## Golden fixture (must match to the grosz)
 
-October 2026, UoP, under 26, rate 31.50, minimum 27.3073, 144 h worked, 4 h overtime at 50 % (one day),
+October 2026, UoP, under 26, rate 31.50, minimum 27.3073, 144 h worked, 4 h overtime at 50 % (two days, 2 h each),
 48 night hours, 4 Saturdays:
 
 | line | value |
@@ -124,7 +135,8 @@ and fails the fixture — that is why the request carries 4 dp.
 
 | package | owner | contents |
 |---|---|---|
-| `pl.godzinywyplaty.core` | parent | `NativeCalc`, `Money`, `MonthRequest`, `MonthResult` parsers |
+| `pl.godzinywyplaty` | parent | `MainActivity`, `NativeCalc` (JNI bridge; kept as `pl.godzinywyplaty.NativeCalc` in ProGuard) |
+| `pl.godzinywyplaty.core` | parent | `Money`, `Models` (`MonthResult`), `MonthRequest`, `PlanMath` |
 | `pl.godzinywyplaty.data` | C | `Shift`, `Settings`, `ShiftStore`, `SettingsStore`, `Repository` |
 | `pl.godzinywyplaty.ui.theme` | B | `PaperTheme`, colors, type, shapes, `PaperBackground` |
 | `pl.godzinywyplaty.ui.components` | B | `PaperCard`, `PaperButton`, `IconSticker`, `PaperInput`, `Pill`, `Segmented`, `TapPress` |

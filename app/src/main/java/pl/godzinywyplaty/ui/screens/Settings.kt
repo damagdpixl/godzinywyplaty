@@ -26,6 +26,9 @@ import pl.godzinywyplaty.ui.components.PaperButton
 import pl.godzinywyplaty.ui.components.PaperSwitch
 import pl.godzinywyplaty.ui.components.Segmented
 
+/** Night-supplement field binding: edits only [Settings.nightPercent]. Pure for the JVM test. */
+internal fun Settings.withNightPercent(value: String): Settings = copy(nightPercent = value)
+
 @Composable
 fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccount: () -> Unit = {}) {
     Column(
@@ -104,11 +107,9 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccou
             Spacer(Modifier.height(12.dp))
             PercentField(
                 label = stringResource(R.string.set_night_percent),
-                initial = settings.overtimeNightPercent,
-                onCommit = { onChange(settings.copy(overtimeNightPercent = it)) },
+                initial = settings.nightPercent,
+                onCommit = { onChange(settings.withNightPercent(it)) },
             )
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.set_ot_helper), style = MetaStyle, color = muted)
         }
 
         SectionCard(eyebrow = stringResource(R.string.set_sec_overtime)) {
@@ -123,6 +124,8 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccou
                 initial = settings.overtimeNightPercent,
                 onCommit = { onChange(settings.copy(overtimeNightPercent = it)) },
             )
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.set_ot_helper), style = MetaStyle, color = muted)
             Spacer(Modifier.height(12.dp))
             PercentField(
                 label = stringResource(R.string.set_sunday),

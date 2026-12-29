@@ -1,10 +1,12 @@
 # HANDOFF — email + password accounts for GodzinyWyplaty
 
-**Status: implemented, not shipped or verified end to end.** The server in `server/` passes its tests
-and the Android auth/sync code has JVM tests, but no emulator run has gone through — the app's
-`/api/v1` base path does not match the router (see §9). There is no production host and no email
-delivery: the dev server prints the verification code to its log. Export is not implemented. §9 maps
-each endpoint to the code that now exists.
+**Status: implemented and shipped (1.3.0 accounts, 1.3.1 public host).** The server in `server/`
+passes its tests, the Android auth/sync code has JVM tests, and the live loop (register → read the
+code from the server log → verify → login → sync) was verified against the homelab server
+(`http://192.168.0.109:8090`). The public host `https://godziny.nazarii.space` fronts the same
+server and answers `/health`; 1.3.1 releases are built with that host baked in (routes at the root).
+There is still no email delivery: the dev server prints verification and reset codes to its log.
+Export is not implemented. §9 maps each endpoint to the code that exists.
 
 Hard constraint from the owner: **email + password only.** No OAuth, no Google/Apple sign-in, no magic
 links, no phone numbers.
@@ -17,10 +19,10 @@ links, no phone numbers.
 |---|---|---|
 | domain models (`Shift`, `Settings`, `MonthAdditions`) | `app/.../core/MonthRequest.kt` | done |
 | storage: atomic JSON files + SharedPreferences | `app/.../data/{ShiftStore,SettingsStore,Repo}.kt` | done, no user field |
-| payroll engine | `core/src/*.rs` + JNI | done, 24 tests |
+| payroll engine | `core/src/*.rs` + JNI | done, 25+ tests |
 | screens / nav | `app/.../ui/screens/*` | done; Account sits under Settings, not a gate |
-| server: auth + sync, Postgres | `server/` | done, dev only (see §9) |
-| Android auth + sync | `app/.../auth/*`, `ui/screens/account/AccountScreen.kt` | done, JVM tests only; no emulator run (§9) |
+| server: auth + sync, Postgres | `server/` | done, shipped (see §9) |
+| Android auth + sync | `app/.../auth/*`, `ui/screens/account/AccountScreen.kt` | done, JVM tests + emulator smoke (§9) |
 | roadmap sketch | `docs/ROADMAP.md` §2.0 | superseded by `docs/plan-auth.md` status |
 
 Consequences to design around: shifts are keyed by `id` only, the file is the single source of truth,
@@ -90,8 +92,8 @@ create table shifts (
 | POST | `/auth/reset/request` | `{email}` → `202` always |
 | POST | `/auth/reset/confirm` | `{token, password}` → `204`, revokes all families |
 | POST | `/auth/logout` | `{refresh}` → `204` |
-| GET | `/sync?since=<iso>` | rows changed after `since`, including tombstones |
-| PUT | `/sync` | `{shifts:[…]}` → merge by `(user_id, id, updated_at)` |
+| GET | `/sync?since=<server_seq>` | rows changed after `since`, including tombstones; wire in `docs/sync-contract.md` |
+| PUT | `/sync` | `{shifts, settings, additions}` → id arrays `applied`/`conflicts`; merge by `updated_at` (see `docs/sync-contract.md`) |
 | GET | `/account/export` | JSON dump (shifts + settings) |
 | DELETE | `/account` | hard delete or anonymise within 30 days; tokens revoked immediately |
 
@@ -167,19 +169,20 @@ is a worse product than no account.
 | JWT / refresh / codes | `server/src/auth/tokens.rs` | HS256 access 15 min, refresh 30 days, code 6 digits / 15 min / 5 attempts, stored as `sha256(user_id:code)` |
 | rate limiting | `server/src/auth/ratelimit.rs` | Postgres `auth_attempts`: 5 logins / 15 min (IP and e-mail), 3 resets / h, 10 registers / h |
 | migrations | `server/migrations/0001_auth.sql`, `0002_sync.sql` | `users`, `refresh_tokens`, `email_tokens`, `auth_attempts`, `erasure_log`, `shifts`, `user_settings`, `month_additions` |
-| Android client | `app/.../auth/{AuthApi,AuthClient,TokenStore,SyncEngine}.kt`, `ui/screens/account/AccountScreen.kt` | Account under Settings; manual sync; shifts only (settings/additions ignored on pull) |
+| Android client | `app/.../auth/{AuthApi,AuthClient,TokenStore,SyncEngine}.kt`, `ui/screens/account/AccountScreen.kt` | Account under Settings; manual sync; syncs shifts, settings and month additions |
 
 **Code wire format.** The verification and reset message carries `<email>:<six-digit code>`, not an
-opaque token. The user types only the digits; `AuthClient.codeToken()` rebuilds `"<email>:<code>"` from
-the address being verified or the signed-in user, and the server splits on the last `:`
+opaque token. The user types only the digits; `AuthClient` rebuilds `"<email>:<code>"` from the e-mail
+passed by the screen (or the signed-in user), and the server splits on the last `:`
 (`parse_code_token`) before hashing. Codes live 15 minutes; verify is idempotent, reset is single-use;
 both allow 5 wrong attempts. The dev server does not send mail: `dev_mail()` prints
 `[gw-mail] verify code for <email>: <code>` (or `reset`) to stdout, so copy the code from the
 `cargo run` terminal. `docker compose` still starts Mailpit, but nothing speaks SMTP to it yet.
 
-**Known gap.** `AUTH_BASE_URL` is `http://10.0.2.2:8081/api/v1` while the axum router serves `/auth/*`
-and `/sync` at the root. Until the prefix is aligned, a proxy must strip `/api/v1`, or the app must be
-rebuilt with the root URL. `GET /account/export` from §3 is not implemented. Password reset from a
-signed-out screen is also broken: `AuthClient.codeToken()` only has an e-mail from `pendingEmail` or a
-signed-in session, and the reset screen keeps its address in UI state, so `/auth/reset/confirm` gets a
-bare code. Needs a small client fix; the server side is complete.
+**Known gaps (as of 1.3.1, 2026-12-29).** The base-URL mismatch is gone: 1.3.1 releases are built
+with `-PauthBaseUrl=https://godziny.nazarii.space` and both the router and the client use root paths
+(`/auth/*`, `/sync`, `/health`). The bare-code reset/verify defect was fixed in the 2026-12-29 audit:
+the reset and verification screens now pass the e-mail into `AuthClient`, which always sends
+`<email>:<code>` and never falls back to a bare code. Still missing: `GET /account/export` from §3;
+mail delivery (codes only in the server log, so non-owner registration stays manual); no in-app
+server setting (the host is baked in at build time).

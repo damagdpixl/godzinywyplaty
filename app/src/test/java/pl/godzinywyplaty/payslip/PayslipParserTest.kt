@@ -60,6 +60,16 @@ class PayslipParserTest {
     }
 
     @Test
+    fun `next line fallback does not steal another field`() {
+        val slip = PayslipParser.parse("Składka emerytalna\nSkładka rentowa 83,47")
+
+        assertNull(slip.emerytalna)
+        assertEquals("83.47", slip.rentowa)
+        val rentowa = slip.fields.first { it.name == PayslipFields.RENTOWA }
+        assertEquals(0.9f, rentowa.confidence, 0.0001f)
+    }
+
+    @Test
     fun `slip without night hours leaves the field null`() {
         val slip = PayslipParser.parse(NO_NIGHT_SLIP)
 

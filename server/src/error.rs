@@ -18,6 +18,7 @@ pub enum ApiError {
     NotVerified,
     InvalidTimestamp,
     TooManyShifts,
+    TooManyAdditions,
     Internal,
 }
 
@@ -30,9 +31,10 @@ impl ApiError {
             Self::EmailTaken => StatusCode::CONFLICT,
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             Self::NotVerified => StatusCode::FORBIDDEN,
-            Self::WeakPassword | Self::InvalidTimestamp | Self::TooManyShifts => {
-                StatusCode::BAD_REQUEST
-            }
+            Self::WeakPassword
+            | Self::InvalidTimestamp
+            | Self::TooManyShifts
+            | Self::TooManyAdditions => StatusCode::BAD_REQUEST,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -48,6 +50,7 @@ impl ApiError {
             Self::NotVerified => "not_verified",
             Self::InvalidTimestamp => "invalid_timestamp",
             Self::TooManyShifts => "too_many_shifts",
+            Self::TooManyAdditions => "too_many_additions",
             Self::Internal => "server_error",
         }
     }
@@ -63,6 +66,7 @@ impl ApiError {
             Self::NotVerified => "email not verified",
             Self::InvalidTimestamp => "timestamp out of range",
             Self::TooManyShifts => "at most 500 shifts per request",
+            Self::TooManyAdditions => "at most 500 additions per request",
             Self::Internal => "internal server error",
         }
     }

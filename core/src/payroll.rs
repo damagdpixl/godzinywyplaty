@@ -157,23 +157,23 @@ pub fn calculate(request_json: &str) -> Result<String, String> {
         }
     }
 
-    let base = hour_pay(worked_min, rates.rate);
+    let base = hour_pay(worked_min, rates.rate)?;
     let ot_min = ot50_min + ot100_min;
-    let ot_base = hour_pay(ot_min, rates.rate);
+    let ot_base = hour_pay(ot_min, rates.rate)?;
     let night_rate = if rates.use_night_min_rate { rates.min_rate } else { rates.rate };
     let night_pay = round_div(
         night_min as i128 * night_rate as i128 * rates.night_pct as i128,
         PERCENT_TO_GROSZ,
-    );
-    let ot_bonus = round_div(ot_bonus_num * rates.rate as i128, PERCENT_TO_GROSZ);
-    let sunday_pay = percent_of_minutes(sunday_min, rates.rate, rates.sunday_pct);
-    let holiday_pay = percent_of_minutes(holiday_min, rates.rate, rates.holiday_pct);
+    )?;
+    let ot_bonus = round_div(ot_bonus_num * rates.rate as i128, PERCENT_TO_GROSZ)?;
+    let sunday_pay = percent_of_minutes(sunday_min, rates.rate, rates.sunday_pct)?;
+    let holiday_pay = percent_of_minutes(holiday_min, rates.rate, rates.holiday_pct)?;
 
     let mut lines = Vec::new();
-    let mut brutto = 0i64;
+    let mut brutto_sum: i128 = 0;
     let mut push = |label: &str, kind: &'static str, grosz: i64| {
         lines.push(Line::new(label, kind, grosz));
-        brutto += grosz;
+        brutto_sum += grosz as i128;
     };
 
     if worked_min > 0 {
@@ -185,7 +185,7 @@ pub fn calculate(request_json: &str) -> Result<String, String> {
         push(L_SATURDAY, "saturday", rates.saturday_flat_grosz);
     }
     for b in &req.bonuses {
-        let grosz = money::to_grosz(money::parse(&b.amount)?);
+        let grosz = amount(&b.name, &b.amount)?;
         push(&b.name, "bonus", grosz);
     }
     if ot_min > 0 {
@@ -205,32 +205,33 @@ pub fn calculate(request_json: &str) -> Result<String, String> {
         push(L_HOLIDAY, "holiday", holiday_pay);
     }
     for e in req.extras.iter().filter(|e| e.in_brutto) {
-        let grosz = money::to_grosz(money::parse(&e.amount)?);
+        let grosz = amount(&e.name, &e.amount)?;
         push(&e.name, "bonus", grosz);
     }
 
-    let zus_em = percent_of(brutto, ZUS_EMERYTALNA);
-    let zus_ren = percent_of(brutto, ZUS_RENTOWA);
-    let zus_cho = percent_of(brutto, ZUS_CHOROBOWA);
+    let brutto = i64::try_from(brutto_sum).map_err(|_| "amount out of range".to_string())?;
+    let zus_em = percent_of(brutto, ZUS_EMERYTALNA)?;
+    let zus_ren = percent_of(brutto, ZUS_RENTOWA)?;
+    let zus_cho = percent_of(brutto, ZUS_CHOROBOWA)?;
     let zus_total = zus_em + zus_ren + zus_cho;
-    let zdrowotna = percent_of(brutto - zus_total, ZDROWOTNA);
+    let zdrowotna = percent_of(brutto - zus_total, ZDROWOTNA)?;
     let pit = if rates.pit_under26 {
         0
     } else {
-        percent_of((brutto - zus_total - rates.pit_relief_grosz).max(0), rates.pit_rate)
+        percent_of((brutto - zus_total - rates.pit_relief_grosz).max(0), rates.pit_rate)?
     };
 
     let mut netto = brutto - zus_total - zdrowotna - pit;
     let mut extras = Vec::new();
     for e in req.extras.iter().filter(|e| e.in_netto && !e.in_brutto) {
-        let grosz = money::to_grosz(money::parse(&e.amount)?);
+        let grosz = amount(&e.name, &e.amount)?;
         netto += grosz;
         extras.push(Named { name: e.name.clone(), amount: money::fmt_grosz(grosz) });
     }
     let mut deductions = Vec::new();
     let mut do_wyplaty = netto;
     for d in &req.deductions {
-        let grosz = money::to_grosz(money::parse(&d.amount)?);
+        let grosz = amount(&d.name, &d.amount)?;
         do_wyplaty -= grosz;
         deductions.push(Named { name: d.name.clone(), amount: money::fmt_grosz(grosz) });
     }
@@ -265,14 +266,23 @@ pub fn calculate(request_json: &str) -> Result<String, String> {
     serde_json::to_string(&response).map_err(|e| e.to_string())
 }
 
-fn hour_pay(minutes: i64, rate: i64) -> i64 {
+fn hour_pay(minutes: i64, rate: i64) -> Result<i64, String> {
     round_div(minutes as i128 * rate as i128, MIN_RATE_TO_GROSZ)
 }
 
-fn percent_of_minutes(minutes: i64, rate: i64, pct: i64) -> i64 {
+fn percent_of_minutes(minutes: i64, rate: i64, pct: i64) -> Result<i64, String> {
     round_div(minutes as i128 * rate as i128 * pct as i128, PERCENT_TO_GROSZ)
 }
 
-fn percent_of(grosz: i64, pct: i64) -> i64 {
+fn percent_of(grosz: i64, pct: i64) -> Result<i64, String> {
     round_div(grosz as i128 * pct as i128, money::PER_ZL as i128)
+}
+
+/// Bonus/extra/deduction amount: parsed from a decimal string, never negative.
+fn amount(name: &str, s: &str) -> Result<i64, String> {
+    let units = money::parse(s)?;
+    if units < 0 {
+        return Err(format!("negative amount for {name}: {s}"));
+    }
+    money::to_grosz(units)
 }

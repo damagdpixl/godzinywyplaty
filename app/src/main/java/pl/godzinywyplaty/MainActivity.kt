@@ -7,12 +7,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import pl.godzinywyplaty.core.MonthAdditions
 import pl.godzinywyplaty.data.Repo
 import pl.godzinywyplaty.notify.Reminder
 import pl.godzinywyplaty.ui.screens.AppNav
@@ -44,8 +49,19 @@ class MainActivity : ComponentActivity() {
         setContent {
             val shifts by repo.shifts.collectAsState()
             val settings by repo.settings.collectAsState()
-            val month = remember { YearMonth.now() }
-            val additions = remember(shifts, month) { repo.additionsFor(month) }
+            val additionsMap by repo.additions.collectAsState()
+            val clock = remember { DayClock() }
+            val today by clock.today.collectAsState()
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) clock.refresh()
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+            val month = YearMonth.from(today)
+            val additions = additionsMap[month.toString()] ?: MonthAdditions()
             val animationsOff = remember {
                 Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
             }
@@ -59,9 +75,10 @@ class MainActivity : ComponentActivity() {
                             shifts = shifts,
                             settings = settings,
                             month = month,
+                            today = today,
                             additions = additions,
                             onAddShift = repo::saveShift,
-                            onAddShifts = repo::saveShifts,
+                            onAddShifts = { repo.saveShifts(it) },
                             onSaveSettings = { s ->
                                 repo.saveSettings(s)
                                 AppLocale.apply(this@MainActivity, s.appLanguage)

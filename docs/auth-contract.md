@@ -21,13 +21,15 @@ Base URL: `https://<host>` (dev: `http://10.0.2.2:8081` from the emulator). The 
 ```json
 {"email": "a@b.pl", "password": "min 10 chars", "locale": "pl"}
 ```
-→ `202 {"status": "pending_verification"}`. Sends a verification token (dev: printed to the server log).
+→ `202 {"status": "pending_verification"}`. Sends a verification code (dev: printed to the server log); the token is `<email>:<code>`.
 
 ### POST /auth/verify
 ```json
-{"token": "opaque"}
+{"token": "<email>:<code>"}
 ```
-→ `204`. Idempotent.
+→ `204`. The message carries `<email>:<six-digit code>`; the user types only the digits and the client
+rebuilds `<email>:<code>`. Verify is idempotent only for the same code: a wrong code on an
+already-verified address is `401 token_invalid`.
 
 ### POST /auth/login
 ```json
@@ -45,7 +47,10 @@ confirmed yet.
 {"refresh": "opaque"}
 ```
 → `200 {"access": "...", "refresh": "<rotated>", "expires_in": 900}`.
-Reuse of an already-rotated token → `401 token_invalid` **and** the whole token family is revoked.
+Reuse of an already-rotated token: replayed within 60 s while an unexpired live successor exists in
+the family → `200` with a fresh rotated pair (a retry after a lost response). Any other reuse of an
+already-rotated token → `401 token_invalid` **and** the whole token family is revoked. An expired
+token that was never rotated → `401 token_expired`.
 
 ### POST /auth/logout
 ```json
@@ -61,24 +66,21 @@ Reuse of an already-rotated token → `401 token_invalid` **and** the whole toke
 
 ### POST /auth/reset/confirm
 ```json
-{"token": "opaque", "password": "new"}
+{"token": "<email>:<code>", "password": "new"}
 ```
-→ `204`, all families revoked.
+→ `204`, all families revoked; the address counts as verified. Reset codes are single-use.
 
 ### GET /me
 `Authorization: Bearer <access>` → `200 {"id": "...", "email": "...", "verified": true}`;
 `401 token_expired` when the access token is stale (the client refreshes once and retries).
 
-### Sync (phase 4, not v1)
-`GET /sync?since=<iso>` → `{"server_time": "...", "shifts": [<Shift>…]}`;
-`PUT /sync {"shifts": [<Shift>…]}` → `{"applied": n, "conflicts": n}`.
+### Sync (shipped — see `docs/sync-contract.md`)
 
-Shift wire shape (mirrors `Shift` in `core/MonthRequest.kt`):
-```json
-{"id":"uuid-or-plan-...","date":"2026-12-07","startMin":360,"endMin":840,
- "breakMin":0,"paidBreak":true,"planned":true,"note":"","updatedAt":"2026-12-01T10:00:00Z",
- "deleted":false}
-```
+Sync has its own wire contract: `docs/sync-contract.md`. In short, `GET /sync?since=<server_seq>`
+returns `{shifts, settings, additions, next, serverTime}` with a `server_seq` cursor and `next`;
+`PUT /sync` takes `{shifts, settings, additions}` (`settings` and `additions` are whole-document
+last-write-wins) and returns id arrays `applied` and `conflicts` plus `serverTime`. `updatedAt` is
+client epoch milliseconds (bigint), not ISO. The shift shape is the one documented there.
 
 ## Client rules
 

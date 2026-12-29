@@ -22,10 +22,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +59,7 @@ import pl.godzinywyplaty.payslip.ParsedPayslip
 import pl.godzinywyplaty.payslip.PayslipOcr
 import pl.godzinywyplaty.payslip.PayslipParser
 import pl.godzinywyplaty.payslip.PayslipScreen
+import pl.godzinywyplaty.payslip.PayslipStateCodec
 import pl.godzinywyplaty.payslip.PayslipUiState
 import pl.godzinywyplaty.ui.screens.account.AccountScreen
 import pl.godzinywyplaty.ui.theme.Paper
@@ -64,13 +67,28 @@ import pl.godzinywyplaty.ui.theme.PaperBackground
 import java.time.LocalDate
 import java.time.YearMonth
 
-private enum class Route { Home, Month, Add, Calendar, Settings, Account, Payslip }
+internal enum class Route { Home, Month, Add, Calendar, Settings, Account, Payslip }
+
+/** System Back target per route; null lets the platform handle Back (exit on top-level screens). */
+internal fun backTarget(route: Route, returnTo: Route): Route? = when (route) {
+    Route.Home, Route.Settings -> null
+    Route.Account -> Route.Settings
+    Route.Month -> Route.Home
+    Route.Add -> returnTo
+    Route.Calendar -> Route.Home
+    Route.Payslip -> Route.Month
+}
+
+/** The bottom tab bar belongs to the four tab routes only; sub-screens hide it. */
+internal fun showsTabs(route: Route): Boolean =
+    route == Route.Home || route == Route.Month || route == Route.Calendar || route == Route.Settings
 
 @Composable
 fun AppNav(
     shifts: List<Shift>,
     settings: Settings,
     month: YearMonth,
+    today: LocalDate,
     additions: MonthAdditions,
     onAddShift: (Shift) -> Unit,
     onAddShifts: (List<Shift>) -> Unit,
@@ -83,9 +101,17 @@ fun AppNav(
     var addDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var calMonthStr by rememberSaveable { mutableStateOf(month.toString()) }
 
+    // A month rollover (DayClock refresh on resume) reopens the calendar on the new month.
+    LaunchedEffect(month) { calMonthStr = month.toString() }
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var payslipState by remember { mutableStateOf<PayslipUiState>(PayslipUiState.Idle) }
+    var payslipState by rememberSaveable(
+        stateSaver = Saver<PayslipUiState, String>(
+            save = { PayslipStateCodec.encode(it) },
+            restore = { PayslipStateCodec.decode(it) },
+        ),
+    ) { mutableStateOf<PayslipUiState>(PayslipUiState.Idle) }
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             payslipState = PayslipUiState.Scanning
@@ -98,7 +124,6 @@ fun AppNav(
         }
     }
 
-    val today = remember { LocalDate.now() }
     // A native error must not become a silent 0 h / 0,00 zł payslip: keep it and show it.
     val calc = remember(shifts, settings, month, additions) {
         runCatching { Calc.month(month.year, month.monthValue, shifts, settings, additions) }
@@ -125,7 +150,8 @@ fun AppNav(
         route = Route.Add
     }
 
-    BackHandler(enabled = route == Route.Account) { route = Route.Settings }
+    val back = backTarget(route, returnTo)
+    BackHandler(enabled = back != null) { back?.let { route = it } }
 
     PaperBackground {
         Column(Modifier.fillMaxSize()) {
@@ -172,9 +198,11 @@ fun AppNav(
                     Route.Calendar -> CalendarScreen(
                         month = YearMonth.parse(calMonthStr),
                         shifts = shifts,
+                        today = today,
                         onMonthChange = { calMonthStr = it.toString() },
                         onDayClick = { date -> openAdd(null, date, Route.Calendar) },
                         onPlan = onAddShifts,
+                        onDeleteShift = onDeleteShift,
                         onEditShift = { openAdd(it, it.date, Route.Calendar) },
                         onBack = { route = Route.Home },
                     )
@@ -197,7 +225,7 @@ fun AppNav(
                     )
                 }
             }
-            if (route != Route.Account) BottomTabs(route) { route = it }
+            if (showsTabs(route)) BottomTabs(route) { route = it }
         }
     }
 }

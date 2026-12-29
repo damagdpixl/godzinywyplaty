@@ -29,7 +29,7 @@ class Repo(context: Context) : Repository {
 
     private val _shifts = MutableStateFlow(all.filterNot { it.deleted })
     private val _settings = MutableStateFlow(settingsStore.load())
-    private val additionsByMonth = loadAdditions(File(app.filesDir, "additions.json"))
+    private val additionsBook = AdditionsBook(File(app.filesDir, "additions.json"))
 
     init {
         // Last construction wins: a recreated activity's Repo is the one the UI writes through.
@@ -38,29 +38,16 @@ class Repo(context: Context) : Repository {
 
     override val shifts: StateFlow<List<Shift>> = _shifts
     override val settings: StateFlow<Settings> = _settings
+    override val additions: StateFlow<Map<String, MonthAdditions>> = additionsBook.docs
 
     override fun allShifts(): List<Shift> = all
 
-    override fun additionsFor(month: YearMonth): MonthAdditions =
-        additionsByMonth[month.toString()] ?: MonthAdditions()
+    override fun additionsFor(month: YearMonth): MonthAdditions = additionsBook.forMonth(month)
 
-    override fun saveAdditions(month: YearMonth, additions: MonthAdditions) {
-        val key = month.toString()
-        val current = additionsByMonth[key] ?: MonthAdditions()
-        val next = HashMap(additionsByMonth)
-        next[key] = additions.copy(
-            updatedAt = docStamp(additions.updatedAt, current.updatedAt, System.currentTimeMillis()),
-        )
-        if (writeAdditions(File(app.filesDir, "additions.json"), next)) {
-            additionsByMonth.clear()
-            additionsByMonth.putAll(next)
-        }
-    }
+    override fun saveAdditions(month: YearMonth, additions: MonthAdditions): Boolean =
+        additionsBook.save(month, additions)
 
-    override fun allAdditions(): Map<YearMonth, MonthAdditions> =
-        additionsByMonth.entries.mapNotNull { (key, doc) ->
-            runCatching { YearMonth.parse(key) }.getOrNull()?.let { it to doc }
-        }.toMap()
+    override fun allAdditions(): Map<YearMonth, MonthAdditions> = additionsBook.all()
 
     /** Single-edit path: the edit is the newest truth, so it always gets a fresh stamp. */
     override fun saveShift(shift: Shift) {
@@ -68,10 +55,10 @@ class Repo(context: Context) : Repository {
     }
 
     /** Batch upsert; rows already stamped (sync) keep their stamp, unstamped (UI) ones get now. */
-    override fun saveShifts(shifts: List<Shift>) {
-        if (shifts.isEmpty()) return
+    override fun saveShifts(shifts: List<Shift>): Boolean {
+        if (shifts.isEmpty()) return true
         val now = System.currentTimeMillis()
-        upsert(shifts.map { if (it.updatedAt > 0) it else it.copy(updatedAt = now) })
+        return upsert(shifts.map { if (it.updatedAt > 0) it else it.copy(updatedAt = now) })
     }
 
     /** Tombstone, not row removal: a pull from another device must not resurrect the shift. */
@@ -90,19 +77,20 @@ class Repo(context: Context) : Repository {
         _settings.value = next
     }
 
-    private fun upsert(incoming: List<Shift>) = synchronized(lock) {
+    private fun upsert(incoming: List<Shift>): Boolean = synchronized(lock) {
         val byId = LinkedHashMap<String, Shift>(all.size + incoming.size)
         all.forEach { byId[it.id] = it }
         incoming.forEach { byId[it.id] = it }
         write(byId.values.toList())
     }
 
-    private fun write(next: List<Shift>) {
+    private fun write(next: List<Shift>): Boolean {
         val sorted = next.sortedWith(SHIFT_ORDER)
-        if (shiftStore.save(sorted)) {
+        return if (shiftStore.save(sorted)) {
             all = sorted
             _shifts.value = sorted.filterNot { it.deleted }
-        }
+            true
+        } else false
     }
 
     companion object {
@@ -120,7 +108,11 @@ internal fun docStamp(incoming: Long, current: Long, now: Long): Long = if (inco
 
 internal fun loadAdditions(file: File): MutableMap<String, MonthAdditions> {
     val out = HashMap<String, MonthAdditions>()
-    val root = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return out
+    if (!file.exists()) return out
+    val root = runCatching { JSONObject(file.readText()) }.getOrNull() ?: run {
+        quarantineFile(file)
+        return out
+    }
     for (key in root.keys()) {
         val o = root.optJSONObject(key) ?: continue
         out[key] = o.toMonthAdditions().copy(updatedAt = o.optLong("updatedAt"))
@@ -133,6 +125,15 @@ internal fun loadAdditions(file: File): MutableMap<String, MonthAdditions> {
         writeAdditions(file, out)
     }
     return out
+}
+
+/** Keep the only copy of a corrupt file for recovery instead of overwriting it on the next save. */
+private fun quarantineFile(file: File) {
+    runCatching {
+        val bad = File(file.parentFile, file.name + ".bad")
+        bad.delete()
+        if (!file.renameTo(bad)) file.copyTo(bad, overwrite = true)
+    }
 }
 
 internal fun writeAdditions(file: File, map: Map<String, MonthAdditions>): Boolean =

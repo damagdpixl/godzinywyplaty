@@ -2,6 +2,8 @@ package pl.godzinywyplaty.auth
 
 import android.content.Context
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import pl.godzinywyplaty.core.Shift
@@ -44,7 +46,7 @@ class SyncEngine internal constructor(
     constructor(context: Context) : this(Repo.get(context), AuthClient(context), PrefsCursor(context))
 
     suspend fun syncNow(): Result<SyncReport> = try {
-        Result.success(round())
+        Result.success(withContext(Dispatchers.IO) { round() })
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -70,10 +72,10 @@ class SyncEngine internal constructor(
             val server = (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.toShift() }
             val write = mergeRows(known, server)
             if (write.isNotEmpty()) {
-                repo.saveShifts(write)
+                if (!repo.saveShifts(write)) throw AuthException("io_error", "local save failed")
                 write.forEach { known[it.id] = it }
             }
-            pullDocs(res)
+            if (!pullDocs(res)) throw AuthException("io_error", "local save failed")
             pulled += server.size
             since = res.optLong("next", since)
             cursor.save(since) // rows are on disk by now, so the page cannot be skipped
@@ -114,7 +116,7 @@ class SyncEngine internal constructor(
     }
 
     /** Whole-document last-write-wins: a server document only lands when its stamp is newer. */
-    private fun pullDocs(res: JSONObject) {
+    private fun pullDocs(res: JSONObject): Boolean {
         res.optJSONObject("settings")?.let { doc ->
             val stamp = doc.optLong("updatedAt")
             val payload = doc.optJSONObject("payload")
@@ -122,16 +124,17 @@ class SyncEngine internal constructor(
                 repo.saveSettings(payload.toSettings().copy(updatedAt = stamp))
             }
         }
-        val docs = res.optJSONArray("additions") ?: return
+        val docs = res.optJSONArray("additions") ?: return true
         for (i in 0 until docs.length()) {
             val doc = docs.optJSONObject(i) ?: continue
             val month = runCatching { YearMonth.parse(doc.optString("month")) }.getOrNull() ?: continue
             val stamp = doc.optLong("updatedAt")
             val payload = doc.optJSONObject("payload") ?: continue
             if (stamp > repo.additionsFor(month).updatedAt) {
-                repo.saveAdditions(month, payload.toMonthAdditions().copy(updatedAt = stamp))
+                if (!repo.saveAdditions(month, payload.toMonthAdditions().copy(updatedAt = stamp))) return false
             }
         }
+        return true
     }
 
     private companion object {

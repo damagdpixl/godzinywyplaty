@@ -8,6 +8,7 @@ use axum::{
 use chrono::{NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::{
@@ -17,6 +18,7 @@ use crate::{
 };
 
 const MAX_SHIFTS: usize = 500;
+const MAX_ADDITIONS: usize = 500;
 const PAGE_ROWS: i64 = 500;
 /// 2020-01-01T00:00:00Z — older than this is a broken clock, not an edit.
 const MIN_TS_MS: i64 = 1_577_836_800_000;
@@ -104,10 +106,13 @@ pub(crate) async fn push(
     headers: HeaderMap,
     Json(req): Json<PushRequest>,
 ) -> Result<Json<PushResponse>, ApiError> {
-    let user = user_id_from_bearer(&headers, &st.cfg.jwt_secret)?;
+    let user = live_user_from_bearer(&st.pool, &headers, &st.cfg.jwt_secret).await?;
 
     if req.shifts.len() > MAX_SHIFTS {
         return Err(ApiError::TooManyShifts);
+    }
+    if req.additions.len() > MAX_ADDITIONS {
+        return Err(ApiError::TooManyAdditions);
     }
     let now = Utc::now().timestamp_millis();
     for ts in req
@@ -176,7 +181,7 @@ pub(crate) async fn pull(
     headers: HeaderMap,
     Query(q): Query<PullQuery>,
 ) -> Result<Json<PullResponse>, ApiError> {
-    let user = user_id_from_bearer(&headers, &st.cfg.jwt_secret)?;
+    let user = live_user_from_bearer(&st.pool, &headers, &st.cfg.jwt_secret).await?;
     let since = q.since.max(0);
     let limit = q.limit.unwrap_or(PAGE_ROWS).clamp(1, PAGE_ROWS);
 
@@ -241,6 +246,26 @@ fn user_id_from_bearer(headers: &HeaderMap, secret: &str) -> Result<Uuid, ApiErr
     }
 }
 
+/// A valid JWT for a hard-deleted user must fail like `/me` does: 401, not an empty pull or a
+/// foreign-key 500 on push.
+async fn live_user_from_bearer(
+    pool: &PgPool,
+    headers: &HeaderMap,
+    secret: &str,
+) -> Result<Uuid, ApiError> {
+    let user = user_id_from_bearer(headers, secret)?;
+    let live: bool = sqlx::query_scalar(
+        "select exists(select 1 from users where id = $1 and deleted_at is null)",
+    )
+    .bind(user)
+    .fetch_one(pool)
+    .await?;
+    if !live {
+        return Err(ApiError::TokenInvalid);
+    }
+    Ok(user)
+}
+
 const SHIFT_UPSERT: &str = r#"
 insert into shifts (user_id, id, date, start_min, end_min, break_min, paid_break, planned, note, updated_at, deleted)
 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -256,7 +281,7 @@ on conflict (user_id, id) do update set
     deleted = excluded.deleted,
     server_seq = nextval('server_seq')
 where excluded.updated_at > shifts.updated_at
-   or (excluded.updated_at = shifts.updated_at and excluded.deleted)
+   or (excluded.updated_at = shifts.updated_at and (excluded.deleted or not shifts.deleted))
 returning id
 "#;
 

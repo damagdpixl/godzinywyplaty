@@ -27,6 +27,8 @@ conflict tiebreaker, never an ordering key.
 {"applied": ["<shift id>", …], "conflicts": ["<shift id>", …], "serverTime": 1765000000123}
 ```
 Rules:
+- Reject the whole request with `400 too_many_shifts` when `shifts` has more than 500 rows.
+- Reject the whole request with `400 too_many_additions` when `additions` has more than 500 rows.
 - Reject the whole request with `400 invalid_timestamp` if any `updatedAt` is more than 5 minutes in the
   future (clock skew) or before 2020-01-01.
 - A row is applied only when `incoming.updated_at >= existing.updated_at`; on a tie the **deleted**

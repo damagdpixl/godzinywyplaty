@@ -27,16 +27,28 @@ Notation: `m` minutes, `rate`/`minRate` in 1/10000 zł per hour, `p` fraction ×
 below are the single half-up rounding of the line.
 
 ```
-day worked     = Σ(segment.endMin - startMin) - breakMin        (clamped at 0)
+segments       = the day's segments with breakMin trimmed off the tail of the last one, spilling
+                 backwards into earlier segments (clamped at 0); worked, night and overtime are
+                 all computed from this normalised view
+day worked     = Σ(segment.endMin - startMin)
 night          = Σ overlap(segment, [nightFrom,1440) ∪ [0,nightTo))   (window wraps when from > to)
 day overtime   = max(0, worked - 480)                            (480 = 8 h daily norm)
-overtime50     = min(day overtime, 120)     per day, summed over the month
-overtime100    = day overtime - overtime50
+art. 151¹ (payroll.rs): the overtime tail of each day is classified by where it falls —
+  ordinary day and Saturday:
+    ot_night     = minutes of the day's overtime tail inside the night window
+    ot50         = day overtime - ot_night
+    ot100        = ot_night
+    ot_bonus_num += ot50 × p_ot_day + ot_night × p_ot_night      (minutes × percent)
+  Sunday and holiday:
+    ot100        += day overtime         (no separate overtime bonus: the Sunday/holiday
+                                          supplement below already pays 100 % for every hour)
+overtime50     = Σ ot50 over the month    (display hours; p_ot_day = overtimeDayPercent, default 50)
+overtime100    = Σ ot100 over the month   (display hours; p_ot_night = overtimeNightPercent, default 100)
 
 base           = m_worked   × rate / (60 × 100)
-overtime base  = m_ot       × rate / (60 × 100)
-night          = m_night    × minRate × p_night / (60 × 10000 × 100)     (nightBase "rate" -> rate)
-overtime bonus = Σ(each day: min(ot,120) × p_50 + (ot-120) × p_100) × rate / (60 × 10000 × 100)
+overtime base  = m_ot       × rate / (60 × 100)          (m_ot = overtime50 + overtime100)
+night          = m_night    × nightRate × p_night / (60 × 10000 × 100)
+overtime bonus = ot_bonus_num × rate / (60 × 10000 × 100)
 sunday         = m_sunday   × rate × p_sunday  / (60 × 10000 × 100)
 holiday        = m_holiday  × rate × p_holiday / (60 × 10000 × 100)
 saturday       = saturdayFlat (grosz) once a month, if any Saturday was worked
@@ -52,6 +64,10 @@ netto          = brutto - zus_total - zdrowotna - pit + Σ extras(inNetto && !in
 doWyplaty      = netto - Σ deductions
 ```
 
+`nightRate` is `rate` when the wire field `nightBase` is `"own"` (the stored value for the "Własna"
+own-rate setting) or its legacy alias `"rate"`; it is `minRate` for anything else, including
+`"minimum"` and a missing/empty value.
+
 Paid hours are inside `base` (night, overtime and Saturday hours all count), exactly like the real
 slip; the night allowance, overtime base and overtime bonus are separate lines on top of it — the
 fixture's brutto is the sum of all seven lines, which only closes this way.
@@ -62,8 +78,9 @@ inside `base`; `sunday`/`holiday` add the configured percentage on top.
 `lines` order: base wage → Saturday flat → bonuses (request order) → overtime base → night →
 overtime bonus → Sunday → holiday → extras with `inBrutto:true`. A line is emitted only when its
 quantity is non-zero, so a month with no nights has no night line. The overtime-bonus label is
-"Dodatek nadliczbowe 50 %" while every overtime chunk is at the first-2h percent, and plain
-"Dodatek nadliczbowe" once a 100 % chunk exists (one line either way).
+"Dodatek nadliczbowe 50 %" while every overtime chunk is at the ordinary-day (overtimeDayPercent)
+rate, and plain "Dodatek nadliczbowe" once a 100 % chunk (night/Sunday/holiday overtime) exists
+(one line either way).
 
 ## What the golden fixture proves
 
@@ -95,18 +112,25 @@ Two readings the fixture rules out, and what the engine does instead:
   setting and a 250.00 line; `4 × 250.00` would be 1000.00 and brutto would be 6314.43. The engine
   pays the flat once when at least one Saturday was worked (`saturday_flat_is_paid_once_a_month`
   pins 1 → 502.00 and 4 → 1258.00 for 8 h Saturdays).
-- **The 4 overtime hours are 2 h on each of two days, not 4 h on one day.** Per the per-day rule a
-  single 4 h overtime day is 2 h at 50 % + 2 h at 100 % = 94.50, and the fixture line is 63.00
-  (4 h × 50 %). `overtime_beyond_two_hours_is_paid_at_100_percent` covers the 100 % branch: a 12 h
-  day yields 2.00 h at 50 % + 2.00 h at 100 % and a 94.50 bonus.
+- **The 4 overtime hours are 2 h on each of two days, not 4 h on one day.** Under the art. 151¹
+  model (1.2.1) ordinary-day overtime is 50 % in full, so the fixture line is 63.00 (4 h × 50 %)
+  whichever way it is split; `overtime_on_a_working_day_is_paid_at_50_percent` pins a 12 h ordinary
+  day (`overtime50 = "4.00"`, `overtime100 = "0.00"`, bonus 63.00). Only overtime at night, on
+  Sundays or on holidays is paid at 100 %.
 
 ## Request handling
 
 - Kotlin owns dates, `dow` and shift splitting. `date` is ignored. Segments must satisfy
   `0 <= startMin <= endMin <= 1440`, otherwise the whole response is `{"error": "bad segment …"}`.
-- Break: Kotlin trims the last segment when the break is unpaid (per contract), so the engine does
-  not read `breakMinutes`/`breakPaid`. A day may carry an optional `breakMin` (unpaid minutes) that
-  is subtracted once from that day; the fixture and Kotlin never send it.
+- Validation: `dow` must be `1..=7`, `breakMin >= 0`, every money amount (`rate`, `minimumRate`,
+  `saturdayFlat`, `pitRelief`, bonuses, extras, deductions) must be non-negative, every percent must
+  be in `0..=100`, and the night window must sit in `0..=1440`; any violation returns
+  `{"error": "..."}` instead of a result.
+- Break: Kotlin trims the unpaid break off the last segments itself and sends no `breakMin`, and the
+  engine does not read `breakMinutes`/`breakPaid`. A day may still carry an optional `breakMin`
+  (unpaid minutes, default 0): the engine trims it off the tail of the day's last segment, spilling
+  backwards into earlier segments (clamped at 0), before worked, night and overtime are computed —
+  the fixture does not send it.
 - `nightFromMin`/`nightToMin` come from settings; `from > to` wraps midnight, `from < to` is a
   plain interval (used by `night_window_does_not_wrap`).
 - Unknown request fields are ignored; missing `days`/`bonuses`/`extras`/`deductions` are empty.

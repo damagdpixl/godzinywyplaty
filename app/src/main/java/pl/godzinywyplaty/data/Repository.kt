@@ -1,5 +1,6 @@
 package pl.godzinywyplaty.data
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import pl.godzinywyplaty.core.MonthAdditions
 import pl.godzinywyplaty.core.Settings
@@ -10,6 +11,8 @@ import java.time.YearMonth
 interface Repository {
     val shifts: StateFlow<List<Shift>>
     val settings: StateFlow<Settings>
+    /** Observable additions documents keyed by `YYYY-MM`; updates when a pulled doc is saved. */
+    val additions: StateFlow<Map<String, MonthAdditions>> get() = MutableStateFlow(emptyMap())
 
     /** Every row including tombstones — sync pushes them; the UI only ever sees [shifts]. */
     fun allShifts(): List<Shift> = shifts.value
@@ -17,9 +20,11 @@ interface Repository {
     fun additionsFor(month: YearMonth): MonthAdditions
     /** Every month with a document — sync pushes them; the UI asks per month. */
     fun allAdditions(): Map<YearMonth, MonthAdditions>
-    fun saveAdditions(month: YearMonth, additions: MonthAdditions)
+    /** true when the document reached disk. */
+    fun saveAdditions(month: YearMonth, additions: MonthAdditions): Boolean
     fun saveShift(shift: Shift)
-    fun saveShifts(shifts: List<Shift>)
+    /** true when the rows reached disk. */
+    fun saveShifts(shifts: List<Shift>): Boolean
     fun deleteShift(id: String)
     fun saveSettings(settings: Settings)
 }
