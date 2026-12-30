@@ -225,14 +225,18 @@ pub fn calculate(request_json: &str) -> Result<String, String> {
     let mut extras = Vec::new();
     for e in req.extras.iter().filter(|e| e.in_netto && !e.in_brutto) {
         let grosz = amount(&e.name, &e.amount)?;
-        netto += grosz;
+        netto = netto
+            .checked_add(grosz)
+            .ok_or_else(|| "amount out of range".to_string())?;
         extras.push(Named { name: e.name.clone(), amount: money::fmt_grosz(grosz) });
     }
     let mut deductions = Vec::new();
     let mut do_wyplaty = netto;
     for d in &req.deductions {
         let grosz = amount(&d.name, &d.amount)?;
-        do_wyplaty -= grosz;
+        do_wyplaty = do_wyplaty
+            .checked_sub(grosz)
+            .ok_or_else(|| "amount out of range".to_string())?;
         deductions.push(Named { name: d.name.clone(), amount: money::fmt_grosz(grosz) });
     }
 

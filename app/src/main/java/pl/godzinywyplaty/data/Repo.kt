@@ -69,12 +69,14 @@ class Repo(context: Context) : Repository {
         }
     }
 
-    override fun saveSettings(settings: Settings) {
+    override fun saveSettings(settings: Settings): Boolean = synchronized(lock) {
         val next = settings.copy(
             updatedAt = docStamp(settings.updatedAt, _settings.value.updatedAt, System.currentTimeMillis()),
         )
-        settingsStore.save(next)
-        _settings.value = next
+        if (settingsStore.save(next)) {
+            _settings.value = next
+            true
+        } else false
     }
 
     private fun upsert(incoming: List<Shift>): Boolean = synchronized(lock) {

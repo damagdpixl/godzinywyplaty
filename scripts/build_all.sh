@@ -4,8 +4,19 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${JAVA_HOME:?set JAVA_HOME to a JDK 17}"
-GRADLE="${GRADLE:-$ROOT/gradlew}"
-if [ ! -x "$GRADLE" ]; then GRADLE=gradle; fi
+# Never fall back to a system `gradle`: docs/BUILD.md names the committed wrapper as the entry
+# point. A fresh Linux/macOS clone may lack the exec bit on ./gradlew, so run it through `sh`
+# in that case instead of silently substituting another Gradle. GRADLE overrides the wrapper.
+if [ -n "${GRADLE:-}" ]; then
+  run_gradle() { "$GRADLE" "$@"; }
+elif [ -x "$ROOT/gradlew" ]; then
+  run_gradle() { "$ROOT/gradlew" "$@"; }
+elif [ -f "$ROOT/gradlew" ]; then
+  run_gradle() { sh "$ROOT/gradlew" "$@"; }
+else
+  echo "ERROR: $ROOT/gradlew is missing — cannot run Gradle (restore the wrapper or set GRADLE)" >&2
+  exit 1
+fi
 # Release builds must point at the production server (app/build.gradle refuses to guess).
 : "${AUTH_BASE_URL:?set AUTH_BASE_URL to the production server base URL (e.g. https://host or http://192.168.0.109:8090)}"
 [ -f "$ROOT/keystore.properties" ] || { echo "ERROR: keystore.properties missing (see docs/BUILD.md §3)" >&2; exit 1; }
@@ -45,7 +56,7 @@ for abi in arm64-v8a x86_64; do
     fi
   done
 done
-"$GRADLE" assembleRelease --no-daemon -PauthBaseUrl="$AUTH_BASE_URL"
+run_gradle assembleRelease --no-daemon -PauthBaseUrl="$AUTH_BASE_URL"
 
 echo "== dist/ =="
 mkdir -p dist

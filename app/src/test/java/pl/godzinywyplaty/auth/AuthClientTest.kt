@@ -3,7 +3,10 @@ package pl.godzinywyplaty.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -242,5 +245,65 @@ class AuthClientTest {
         assertTrue(runCatching { auth.call("GET", "/me") }.isSuccess)
         assertFalse("a1" in bearers)
         assertEquals(AuthState.SignedOut, auth.state().value)
+    }
+
+    @Test
+    fun wipeRacingLoginNeverLeavesSignedInWithEmptyStore() = runBlocking {
+        val saveEntered = CountDownLatch(1)
+        val releaseSave = CountDownLatch(1)
+        val store = object : TokenStorage {
+            @Volatile var value: Tokens? = null
+            override fun load(): Tokens? = value
+            override fun save(tokens: Tokens) {
+                if (tokens.refresh == "r1") {
+                    saveEntered.countDown()
+                    releaseSave.await(5, TimeUnit.SECONDS)
+                }
+                value = tokens
+            }
+            override fun clear() {
+                value = null
+            }
+        }
+        val wire = Wire { _, url, body, _ ->
+            when {
+                url.endsWith("/auth/login") && body.orEmpty().contains("new@b.pl") -> HttpResult(200, LOGIN_BODY)
+                url.endsWith("/auth/login") -> HttpResult(
+                    200,
+                    """{"access":"a0","refresh":"r0","expires_in":900,"user":{"id":"u","email":"old@b.pl","verified":true}}""",
+                )
+                url.endsWith("/auth/reset/confirm") -> HttpResult(204, "")
+                else -> HttpResult(204, "")
+            }
+        }
+        val auth = authOn(wire, store)
+        assertTrue(auth.login("old@b.pl", "password1234", "Pixel").isSuccess)
+        assertEquals(AuthState.SignedIn("old@b.pl"), auth.state().value)
+
+        // The login is inside tokens.save (holding the store gate) when the wipe starts.
+        val login = async(Dispatchers.IO) { auth.login("new@b.pl", "password1234", "Pixel") }
+        assertTrue(saveEntered.await(5, TimeUnit.SECONDS))
+        val wipe = async(Dispatchers.IO) { auth.resetConfirm("new@b.pl", "123456", "new password") }
+        // Old wipe publishes SignedOut before queueing on the store gate; the fixed wipe queues first.
+        withTimeoutOrNull(500) { auth.state().first { it == AuthState.SignedOut } }
+        releaseSave.countDown()
+
+        assertTrue(login.await().isSuccess)
+        assertTrue(wipe.await().isSuccess)
+        assertEquals(AuthState.SignedOut, auth.state().value)
+        assertNull(store.value)
+    }
+
+    @Test
+    fun tokenLoadRunsOffCallerThread() = runBlocking {
+        val store = RecordingTokens(Tokens("r0", "a@b.pl"))
+        val wire = Wire { _, _, _, _ -> HttpResult(200, "{}") }
+        val auth = authOn(wire, store)
+
+        val state = withTimeout(5_000) { auth.state().first { it is AuthState.SignedIn } }
+
+        assertEquals(AuthState.SignedIn("a@b.pl"), state)
+        assertTrue(store.loadThreads.isNotEmpty())
+        assertTrue(store.loadThreads.single() != Thread.currentThread().name)
     }
 }

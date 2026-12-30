@@ -30,9 +30,9 @@ class SettingsStore(context: Context) {
         return o.toSettings().copy(updatedAt = stamp)
     }
 
-    fun save(s: Settings) {
-        prefs.edit().putString(KEY, s.toJson().toString()).putLong(STAMP, s.updatedAt).apply()
-    }
+    /** true when the prefs write reached disk (commit, not apply). */
+    fun save(s: Settings): Boolean =
+        prefs.edit().putString(KEY, s.toJson().toString()).putLong(STAMP, s.updatedAt).commit()
 
     private companion object {
         const val KEY = "settings_v1"

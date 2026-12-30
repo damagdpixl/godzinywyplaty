@@ -1,7 +1,11 @@
 //! `/sync` push/pull integration tests. Needs `DATABASE_URL`; skipped without it,
 //! like `tests/health.rs`.
 
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+
+use tokio::time::{sleep, timeout, Duration};
 
 use axum::{
     body::{to_bytes, Body},
@@ -491,4 +495,282 @@ async fn settings_and_additions_last_write_wins() {
     let (_, body) = send(&router, pull_req(&tok, 0)).await;
     assert_eq!(body["settings"]["payload"]["rate"], "32");
     assert_eq!(body["additions"][0]["payload"]["bonus"], 3);
+}
+
+#[tokio::test]
+async fn push_then_pull_from_zero_includes_row_and_next_matches_snapshot_max() {
+    let Some((pool, router)) = setup().await else {
+        return;
+    };
+    let user_id = user(&pool).await;
+    let tok = token(user_id);
+    let now = Utc::now().timestamp_millis();
+
+    let (status, body) = send(
+        &router,
+        push_req(
+            &tok,
+            json!({
+                "shifts": [shift("a", now, false)],
+                "settings": {"payload": {"rate": "30"}, "updatedAt": now},
+                "additions": [{"month": "2026-12", "payload": {"bonus": 1}, "updatedAt": now}],
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(sorted(&body["applied"]), vec!["a"]);
+
+    let max_seq: i64 = sqlx::query_scalar(
+        "select greatest(
+            (select coalesce(max(server_seq), 0) from shifts where user_id = $1),
+            (select coalesce(max(server_seq), 0) from user_settings where user_id = $1),
+            (select coalesce(max(server_seq), 0) from month_additions where user_id = $1)
+        )",
+    )
+    .bind(user_id)
+    .fetch_one(&pool)
+    .await
+    .expect("query max server_seq");
+    assert!(max_seq > 0);
+
+    let (status, body) = send(&router, pull_req(&tok, 0)).await;
+    assert_eq!(status, StatusCode::OK);
+    let rows = body["shifts"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["id"], "a");
+    assert_eq!(body["settings"]["payload"]["rate"], "30");
+    assert_eq!(body["additions"][0]["payload"]["bonus"], 1);
+    let next = body["next"].as_i64().unwrap();
+    assert_eq!(next, max_seq);
+    assert!(next > 0);
+
+    let (_, rest) = send(&router, pull_req(&tok, next)).await;
+    assert!(rest["shifts"].as_array().unwrap().is_empty());
+    assert_eq!(rest["settings"], Value::Null);
+    assert!(rest["additions"].as_array().unwrap().is_empty());
+    assert_eq!(rest["next"].as_i64().unwrap(), next);
+}
+
+/// A raw transaction stands in for an in-flight push that already holds a lower `server_seq` but
+/// has not committed. A second push must wait on the per-user advisory lock: if it commits first,
+/// a pull can observe its higher seq and advance `next` past the uncommitted lower row.
+#[tokio::test]
+async fn push_waits_for_inflight_push_lock_and_pull_sees_both_rows() {
+    let Some((pool, router)) = setup().await else {
+        return;
+    };
+    let user_id = user(&pool).await;
+    let tok = token(user_id);
+    let now = Utc::now().timestamp_millis();
+
+    let mut tx_a = pool.begin().await.unwrap();
+    sqlx::query("select pg_advisory_xact_lock(hashtext($1))")
+        .bind(user_id.to_string())
+        .execute(&mut *tx_a)
+        .await
+        .unwrap();
+    let seq_a: i64 = sqlx::query_scalar(
+        "insert into shifts (user_id, id, date, start_min, end_min, break_min, paid_break, planned, note, updated_at, deleted)
+         values ($1, 'a', '2026-12-07', 360, 840, 0, true, true, '', $2, false)
+         returning server_seq",
+    )
+    .bind(user_id)
+    .bind(now)
+    .fetch_one(&mut *tx_a)
+    .await
+    .unwrap();
+
+    let router_b = router.clone();
+    let tok_b = tok.clone();
+    let mut push_b = tokio::spawn(async move {
+        send(
+            &router_b,
+            push_req(&tok_b, json!({"shifts": [shift("b", now, false)]})),
+        )
+        .await
+    });
+    assert!(
+        timeout(Duration::from_millis(750), &mut push_b).await.is_err(),
+        "push b committed while push a (lower server_seq) was still uncommitted"
+    );
+
+    tx_a.commit().await.unwrap();
+    let (status, body) = push_b.await.unwrap();
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(sorted(&body["applied"]), vec!["b"]);
+
+    let (status, body) = send(&router, pull_req(&tok, 0)).await;
+    assert_eq!(status, StatusCode::OK);
+    let ids: Vec<&str> = body["shifts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, vec!["a", "b"]);
+    let next = body["next"].as_i64().unwrap();
+    assert!(next > seq_a);
+    let (_, rest) = send(&router, pull_req(&tok, next)).await;
+    assert!(rest["shifts"].as_array().unwrap().is_empty());
+    assert_eq!(rest["next"].as_i64().unwrap(), next);
+}
+
+#[tokio::test]
+async fn pull_waits_for_inflight_push_lock_and_delivers_committed_row() {
+    let Some((pool, router)) = setup().await else {
+        return;
+    };
+    let user_id = user(&pool).await;
+    let tok = token(user_id);
+    let now = Utc::now().timestamp_millis();
+
+    let mut tx_a = pool.begin().await.unwrap();
+    sqlx::query("select pg_advisory_xact_lock(hashtext($1))")
+        .bind(user_id.to_string())
+        .execute(&mut *tx_a)
+        .await
+        .unwrap();
+    let seq_a: i64 = sqlx::query_scalar(
+        "insert into shifts (user_id, id, date, start_min, end_min, break_min, paid_break, planned, note, updated_at, deleted)
+         values ($1, 'a', '2026-12-07', 360, 840, 0, true, true, '', $2, false)
+         returning server_seq",
+    )
+    .bind(user_id)
+    .bind(now)
+    .fetch_one(&mut *tx_a)
+    .await
+    .unwrap();
+
+    let router_pull = router.clone();
+    let tok_pull = tok.clone();
+    let mut pull = tokio::spawn(async move { send(&router_pull, pull_req(&tok_pull, 0)).await });
+    assert!(
+        timeout(Duration::from_millis(750), &mut pull).await.is_err(),
+        "pull returned while a push with an uncommitted lower server_seq was in flight"
+    );
+
+    tx_a.commit().await.unwrap();
+    let (status, first) = pull.await.unwrap();
+    assert_eq!(status, StatusCode::OK);
+    let mut since = first["next"].as_i64().unwrap();
+    assert!(since <= seq_a, "pull advanced next past an uncommitted row");
+    let mut seen: Vec<String> = first["shifts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap().to_string())
+        .collect();
+    // The waiting pull's REPEATABLE READ snapshot can predate the commit it waited for; it then
+    // returns the old cursor and the next pull must deliver the row without a skip.
+    if !seen.iter().any(|id| id == "a") {
+        let (status, second) = send(&router, pull_req(&tok, since)).await;
+        assert_eq!(status, StatusCode::OK);
+        seen.extend(
+            second["shifts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s["id"].as_str().unwrap().to_string()),
+        );
+        since = second["next"].as_i64().unwrap();
+    }
+    assert_eq!(seen, vec!["a"]);
+    assert!(since >= seq_a);
+    let (_, rest) = send(&router, pull_req(&tok, since)).await;
+    assert!(rest["shifts"].as_array().unwrap().is_empty());
+    assert_eq!(rest["next"].as_i64().unwrap(), since);
+}
+
+#[tokio::test]
+async fn incremental_pulls_with_interleaved_pushes_never_miss_rows() {
+    let Some((pool, router)) = setup().await else {
+        return;
+    };
+    let user_id = user(&pool).await;
+    let tok = token(user_id);
+    let now = Utc::now().timestamp_millis();
+
+    const PUSHERS: usize = 3;
+    const BATCHES: usize = 5;
+    const PER_BATCH: usize = 4;
+
+    let remaining = Arc::new(AtomicUsize::new(PUSHERS));
+    let mut pushers = Vec::new();
+    for p in 0..PUSHERS {
+        let router = router.clone();
+        let tok = tok.clone();
+        let remaining = remaining.clone();
+        pushers.push(tokio::spawn(async move {
+            for batch in 0..BATCHES {
+                let updated_at = now + (p as i64) * 1000 + batch as i64;
+                let shifts: Vec<Value> = (0..PER_BATCH)
+                    .map(|i| shift(&format!("p{p}-b{batch}-{i}"), updated_at, false))
+                    .collect();
+                let (status, body) = send(
+                    &router,
+                    push_req(
+                        &tok,
+                        json!({
+                            "shifts": shifts,
+                            "settings": {"payload": {"p": p, "batch": batch}, "updatedAt": updated_at},
+                            "additions": [{"month": "2026-12", "payload": {"p": p, "batch": batch}, "updatedAt": updated_at}],
+                        }),
+                    ),
+                )
+                .await;
+                assert_eq!(status, StatusCode::OK);
+                assert_eq!(body["applied"].as_array().unwrap().len(), PER_BATCH);
+            }
+            remaining.fetch_sub(1, Ordering::SeqCst);
+        }));
+    }
+
+    let mut since = 0i64;
+    let mut seen = BTreeSet::new();
+    let mut idle_after_pushes = 0;
+    loop {
+        let (status, body) = send(&router, pull_req(&tok, since)).await;
+        assert_eq!(status, StatusCode::OK);
+        for s in body["shifts"].as_array().unwrap() {
+            seen.insert(s["id"].as_str().unwrap().to_string());
+        }
+        let next = body["next"].as_i64().unwrap();
+        assert!(next >= since, "cursor must not move backwards");
+        let progressed = next > since;
+        since = next;
+        if remaining.load(Ordering::SeqCst) == 0 && !progressed {
+            idle_after_pushes += 1;
+            // A pull that waited on the last push can hold a snapshot from before its commit;
+            // two consecutive empty pulls after every pusher finished prove the cursor is caught up.
+            if idle_after_pushes >= 2 {
+                break;
+            }
+        } else {
+            idle_after_pushes = 0;
+        }
+        if !progressed {
+            sleep(Duration::from_millis(5)).await;
+        }
+    }
+    for handle in pushers {
+        handle.await.unwrap();
+    }
+
+    let expected: BTreeSet<String> = (0..PUSHERS)
+        .flat_map(|p| {
+            (0..BATCHES)
+                .flat_map(move |batch| (0..PER_BATCH).map(move |i| format!("p{p}-b{batch}-{i}")))
+        })
+        .collect();
+    assert_eq!(
+        seen, expected,
+        "incremental pulls missed rows pushed concurrently"
+    );
+
+    let (_, full) = send(&router, pull_req(&tok, 0)).await;
+    assert_eq!(
+        full["shifts"].as_array().unwrap().len(),
+        PUSHERS * BATCHES * PER_BATCH
+    );
 }

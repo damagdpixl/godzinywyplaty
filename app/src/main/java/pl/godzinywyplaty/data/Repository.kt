@@ -26,5 +26,6 @@ interface Repository {
     /** true when the rows reached disk. */
     fun saveShifts(shifts: List<Shift>): Boolean
     fun deleteShift(id: String)
-    fun saveSettings(settings: Settings)
+    /** true when the document reached disk. */
+    fun saveSettings(settings: Settings): Boolean
 }

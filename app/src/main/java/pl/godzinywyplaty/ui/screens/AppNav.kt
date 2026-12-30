@@ -83,6 +83,18 @@ internal fun backTarget(route: Route, returnTo: Route): Route? = when (route) {
 internal fun showsTabs(route: Route): Boolean =
     route == Route.Home || route == Route.Month || route == Route.Calendar || route == Route.Settings
 
+/**
+ * Calendar month memory for [AppNav]: a fresh composition (rotation, process restore) only syncs
+ * to [currentMonth] when the user never browsed away, while a real month rollover moves an
+ * untouched calendar. Returns `(calMonthStr, lastMonth)` for the next effect run.
+ */
+internal fun syncCalendarMonth(
+    calMonthStr: String,
+    lastMonth: String,
+    currentMonth: String,
+): Pair<String, String> =
+    (if (calMonthStr == lastMonth) currentMonth else calMonthStr) to currentMonth
+
 @Composable
 fun AppNav(
     shifts: List<Shift>,
@@ -100,9 +112,15 @@ fun AppNav(
     var editId by rememberSaveable { mutableStateOf<String?>(null) }
     var addDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var calMonthStr by rememberSaveable { mutableStateOf(month.toString()) }
+    var lastMonth by rememberSaveable { mutableStateOf(month.toString()) }
 
-    // A month rollover (DayClock refresh on resume) reopens the calendar on the new month.
-    LaunchedEffect(month) { calMonthStr = month.toString() }
+    // A month rollover (DayClock refresh on resume) reopens the calendar on the new month; a
+    // rotation restores the browsed month instead of snapping back to the current one.
+    LaunchedEffect(month) {
+        val (cal, last) = syncCalendarMonth(calMonthStr, lastMonth, month.toString())
+        calMonthStr = cal
+        lastMonth = last
+    }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

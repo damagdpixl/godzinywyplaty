@@ -83,7 +83,7 @@ object MonthRequest {
             .sortedBy { it.date }
 
         // One `days` entry per calendar date: two shifts on one date share the 8 h daily norm.
-        val byDay = linkedMapOf<LocalDate, JSONArray>()
+        val byDay = linkedMapOf<LocalDate, MutableList<JSONObject>>()
 
         for (shift in monthShifts) {
             val segments = ArrayList<Pair<LocalDate, JSONObject>>()
@@ -122,17 +122,20 @@ object MonthRequest {
 
             for ((d, seg) in segments) {
                 if (seg.getInt("endMin") <= seg.getInt("startMin")) continue
-                byDay.getOrPut(d) { JSONArray() }.put(seg)
+                byDay.getOrPut(d) { ArrayList() }.add(seg)
             }
         }
 
         for ((d, segs) in byDay) {
+            // Chronological for the core: an overnight tail is collected before the day's own
+            // shifts, and Rust overtime walks the tail from the end of the list.
+            val sorted = segs.sortedWith(compareBy({ it.getInt("startMin") }, { it.getInt("endMin") }))
             days.put(
                 JSONObject()
                     .put("date", d.toString())
                     .put("dow", d.dayOfWeek.value)
                     .put("holiday", settings.holidays.contains(d))
-                    .put("segments", segs)
+                    .put("segments", JSONArray(sorted))
             )
         }
 

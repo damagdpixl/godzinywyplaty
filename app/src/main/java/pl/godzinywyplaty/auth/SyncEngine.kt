@@ -58,9 +58,15 @@ class SyncEngine internal constructor(
         val known = HashMap<String, Shift>(local.size)
         local.forEach { known[it.id] = it }
 
-        val push = JSONObject(auth.call("PUT", "/sync", pushBody(local)))
-        val applied = push.optJSONArray("applied").strings()
-        val conflicts = push.optJSONArray("conflicts").strings()
+        // The server caps one push at 500 shifts (too_many_shifts), tombstones included.
+        val applied = ArrayList<String>()
+        val conflicts = ArrayList<String>()
+        val batches = if (local.isEmpty()) listOf(emptyList()) else local.chunked(PUSH_SHIFTS)
+        batches.forEachIndexed { i, batch ->
+            val push = JSONObject(auth.call("PUT", "/sync", pushBody(batch, withDocs = i == 0)))
+            push.optJSONArray("applied")?.strings()?.let(applied::addAll)
+            push.optJSONArray("conflicts")?.strings()?.let(conflicts::addAll)
+        }
 
         // A conflict means the server holds a newer row it may already have sent us earlier: replay
         // from scratch so the merge can see it (rows older than ours are skipped anyway).
@@ -89,8 +95,9 @@ class SyncEngine internal constructor(
      * Shortcut: both are re-sent every sync (a tie is cheap on the server); add a last-pushed
      * stamp only if that churn ever matters.
      */
-    private fun pushBody(shifts: List<Shift>): JSONObject {
+    private fun pushBody(shifts: List<Shift>, withDocs: Boolean): JSONObject {
         val body = JSONObject().put("shifts", JSONArray(shifts.map { it.toWire() }))
+        if (!withDocs) return body
         val settings = repo.settings.value
         if (settings.updatedAt > 0) {
             body.put(
@@ -121,7 +128,7 @@ class SyncEngine internal constructor(
             val stamp = doc.optLong("updatedAt")
             val payload = doc.optJSONObject("payload")
             if (payload != null && stamp > repo.settings.value.updatedAt) {
-                repo.saveSettings(payload.toSettings().copy(updatedAt = stamp))
+                if (!repo.saveSettings(payload.toSettings().copy(updatedAt = stamp))) return false
             }
         }
         val docs = res.optJSONArray("additions") ?: return true
@@ -139,6 +146,7 @@ class SyncEngine internal constructor(
 
     private companion object {
         const val PAGE = 500
+        const val PUSH_SHIFTS = 500 // server MAX_SHIFTS in server/src/sync/handlers.rs
         const val MAX_PAGES = 50
     }
 }

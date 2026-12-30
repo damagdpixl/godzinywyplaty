@@ -21,6 +21,8 @@ internal class AdditionsBook(private val file: File) {
             runCatching { YearMonth.parse(key) }.getOrNull()?.let { it to doc }
         }.toMap()
 
+    /** Serialized: sync (IO) and UI share one book; an unlocked read-modify-write loses months. */
+    @Synchronized
     fun save(month: YearMonth, additions: MonthAdditions): Boolean {
         val key = month.toString()
         val current = _docs.value[key] ?: MonthAdditions()

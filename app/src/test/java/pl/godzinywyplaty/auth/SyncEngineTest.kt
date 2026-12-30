@@ -3,6 +3,8 @@ package pl.godzinywyplaty.auth
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -36,6 +38,7 @@ class SyncEngineTest {
         private val _additions = MutableStateFlow(additions.mapKeys { it.key.toString() })
         var failNextShifts = false
         var failAdditions = false
+        var failSettings = false
         var lastReadThread: String? = null
 
         override val shifts: StateFlow<List<Shift>> = _shifts
@@ -83,10 +86,12 @@ class SyncEngineTest {
 
         override fun deleteShift(id: String) = Unit
 
-        override fun saveSettings(settings: Settings) {
+        override fun saveSettings(settings: Settings): Boolean {
+            if (failSettings) return false
             _settings.value = settings.copy(
                 updatedAt = docStamp(settings.updatedAt, _settings.value.updatedAt, System.currentTimeMillis()),
             )
+            return true
         }
     }
 
@@ -286,5 +291,85 @@ class SyncEngineTest {
 
         val reader = repo.lastReadThread
         assertTrue(reader != null && reader != Thread.currentThread().name)
+    }
+
+    @Test
+    fun failedSettingsWriteKeepsCursor() = runBlocking {
+        val repo = FakeRepo(settings = Settings(rate = "30.00", updatedAt = 100))
+        repo.failSettings = true
+        val cursor = MemoryCursor(5)
+        val wire = syncWire { method, _ ->
+            if (method == "PUT") HttpResult(200, """{"applied":[],"conflicts":[],"serverTime":1}""")
+            else HttpResult(
+                200,
+                """{"serverTime":2,"next":9,"shifts":[],""" +
+                    """"settings":{"payload":{"rate":"32.00"},"updatedAt":200}}""",
+            )
+        }
+        val engine = engineFor(repo, wire, cursor)
+
+        val res = engine.syncNow()
+
+        assertTrue(res.isFailure)
+        assertEquals("io_error", (res.exceptionOrNull() as AuthException).code)
+        assertEquals(5L, cursor.value)
+        assertEquals("30.00", repo.settings.value.rate)
+        assertEquals(100L, repo.settings.value.updatedAt)
+    }
+
+    @Test
+    fun pushIsChunkedAtTheServerLimit() = runBlocking {
+        val rows = (1..501).map { shift("s$it", updatedAt = 100, deleted = it % 5 == 0) }
+        val repo = FakeRepo(
+            initial = rows,
+            settings = Settings(rate = "31.50", updatedAt = 100),
+            additions = mapOf(YearMonth.of(2026, 12) to MonthAdditions(updatedAt = 100)),
+        )
+        val cursor = MemoryCursor(3)
+        val pushes = mutableListOf<JSONObject>()
+        val wire = Wire { method, url, body, _ ->
+            when {
+                url.endsWith("/auth/login") -> HttpResult(200, LOGIN_BODY)
+                method == "PUT" -> {
+                    val req = JSONObject(body.orEmpty())
+                    pushes += req
+                    val shifts = req.getJSONArray("shifts")
+                    if (shifts.length() > 500) {
+                        HttpResult(400, """{"error":"too_many_shifts","message":"too many shifts"}""")
+                    } else {
+                        val applied = JSONArray()
+                        for (i in 0 until shifts.length()) applied.put(shifts.getJSONObject(i).getString("id"))
+                        HttpResult(
+                            200,
+                            JSONObject().put("applied", applied).put("conflicts", JSONArray())
+                                .put("serverTime", 1).toString(),
+                        )
+                    }
+                }
+                else -> HttpResult(200, """{"serverTime":2,"next":9,"shifts":[]}""")
+            }
+        }
+        val auth = authOn(wire)
+        auth.login("a@b.pl", "password1234", "Pixel").getOrThrow()
+        val engine = SyncEngine(repo, auth, cursor)
+
+        val report = engine.syncNow().getOrThrow()
+
+        assertEquals(501, report.pushed)
+        assertEquals(501, report.applied)
+        assertEquals(0, report.conflicts)
+        assertEquals(2, pushes.size)
+        assertTrue(pushes.all { it.getJSONArray("shifts").length() in 1..500 })
+        val pushedIds = pushes.flatMap { req ->
+            val arr = req.getJSONArray("shifts")
+            (0 until arr.length()).map { arr.getJSONObject(it).getString("id") }
+        }
+        assertEquals(rows.map { it.id }.toSet(), pushedIds.toSet())
+        assertEquals(501, pushedIds.size)
+        assertTrue(pushes.first().has("settings"))
+        assertTrue(pushes.first().has("additions"))
+        assertEquals(1, pushes.count { it.has("settings") })
+        assertEquals(1, pushes.count { it.has("additions") })
+        assertEquals(9L, cursor.value)
     }
 }

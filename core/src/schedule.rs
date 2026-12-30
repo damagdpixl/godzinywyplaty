@@ -47,6 +47,9 @@ impl Day {
             out.push((s.start_min, s.end_min));
             total = total.saturating_add(s.end_min - s.start_min);
         }
+        // Segments can arrive with an overnight tail before the day's own segments. Sort
+        // chronologically so the break trim and the overtime tail walk do not depend on list order.
+        out.sort_unstable();
         let mut left = self.break_min.min(total);
         for (start, end) in out.iter_mut().rev() {
             if left == 0 {
@@ -253,5 +256,24 @@ mod tests {
         night.break_min = 30;
         assert_eq!(night.worked().unwrap(), 90);
         assert_eq!(night.night((1320, 360)), 90);
+    }
+
+    #[test]
+    fn segment_order_does_not_change_overtime_or_night() {
+        // RD-3: a date can get an overnight tail appended before its own segments, so the
+        // JSON list is not guaranteed chronological. Sorting in the normalised view must
+        // give the same worked/night/overtime as the already-sorted list.
+        let window = (120, 360); // 02:00-06:00
+        let sorted = day(&[(0, 60), (0, 180), (0, 300), (600, 660)]);
+        let shuffled = day(&[(0, 300), (0, 180), (0, 60), (600, 660)]);
+        assert_eq!(sorted.worked().unwrap(), 600);
+        assert_eq!(shuffled.worked().unwrap(), sorted.worked().unwrap());
+        assert_eq!(shuffled.night(window), sorted.night(window));
+        assert_eq!(sorted.overtime(480, window), (120, 60));
+        assert_eq!(
+            shuffled.overtime(480, window),
+            sorted.overtime(480, window),
+            "the overtime tail must be the same 120 min with 60 night minutes in any list order"
+        );
     }
 }

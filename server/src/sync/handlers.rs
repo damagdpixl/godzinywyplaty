@@ -8,7 +8,7 @@ use axum::{
 use chrono::{NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::{
@@ -126,6 +126,9 @@ pub(crate) async fn push(
     }
 
     let mut tx = st.pool.begin().await?;
+    // Serialize with pulls and with other pushes for this user before any `nextval` runs, so
+    // `server_seq` values for one user commit in allocation order.
+    lock_sync_user(&mut tx, user).await?;
     let mut applied = Vec::with_capacity(req.shifts.len());
     let mut conflicts = Vec::new();
     // Shortcut: one upsert per row; batch with unnest() if push latency ever matters.
@@ -185,11 +188,20 @@ pub(crate) async fn pull(
     let since = q.since.max(0);
     let limit = q.limit.unwrap_or(PAGE_ROWS).clamp(1, PAGE_ROWS);
 
+    // One REPEATABLE READ snapshot for all three reads, taken under the same per-user lock as
+    // push: a concurrent push cannot commit between the reads and the `next` cursor can only fold
+    // rows from this snapshot, so it never advances past a row this response did not include.
+    let mut tx = st.pool.begin().await?;
+    sqlx::query("set transaction isolation level repeatable read, read only")
+        .execute(&mut *tx)
+        .await?;
+    lock_sync_user(&mut tx, user).await?;
+
     let mut shifts: Vec<Shift> = sqlx::query_as(SHIFTS_PULL)
         .bind(user)
         .bind(since)
         .bind(limit + 1)
-        .fetch_all(&st.pool)
+        .fetch_all(&mut *tx)
         .await?;
     let more = shifts.len() as i64 > limit;
     shifts.truncate(limit as usize);
@@ -199,12 +211,12 @@ pub(crate) async fn pull(
     let settings: Option<SettingsDoc> = sqlx::query_as(SETTINGS_PULL)
         .bind(user)
         .bind(since)
-        .fetch_optional(&st.pool)
+        .fetch_optional(&mut *tx)
         .await?;
     let additions: Vec<Addition> = sqlx::query_as(ADDITIONS_PULL)
         .bind(user)
         .bind(since)
-        .fetch_all(&st.pool)
+        .fetch_all(&mut *tx)
         .await?;
 
     let mut next = shifts.last().map(|s| s.server_seq).unwrap_or(since);
@@ -214,6 +226,7 @@ pub(crate) async fn pull(
         }
         next = additions.iter().fold(next, |n, a| n.max(a.server_seq));
     }
+    tx.commit().await?;
 
     Ok(Json(PullResponse {
         shifts,
@@ -230,6 +243,20 @@ fn check_timestamp(ts: i64, now: i64) -> Result<(), ApiError> {
     } else {
         Ok(())
     }
+}
+
+/// Per-user serialization point shared by `push` and `pull`. `hashtext` can collide across users,
+/// which only costs an extra wait; for one user it makes every push take the lock before its first
+/// `nextval` and release it at commit, and keeps pull's three reads on one snapshot.
+async fn lock_sync_user(
+    tx: &mut Transaction<'_, Postgres>,
+    user: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("select pg_advisory_xact_lock(hashtext($1))")
+        .bind(user.to_string())
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
 }
 
 /// Same bearer check as `auth::handlers::me`, shared by both sync handlers.

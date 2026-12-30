@@ -497,6 +497,81 @@ fn overflowing_numbers_come_back_as_json_errors() {
 }
 
 #[test]
+fn out_of_order_segments_keep_overtime_night_the_same() {
+    // RD-3: the merged day list can arrive with an overnight tail before the day's own
+    // segments; the core sorts segments by start so the payslip is identical to sorted order.
+    let mut sorted_req = with_days(json!([
+        { "dow": 1, "segments": [
+            { "startMin": 0, "endMin": 60 },
+            { "startMin": 0, "endMin": 180 },
+            { "startMin": 0, "endMin": 300 },
+            { "startMin": 600, "endMin": 660 }
+        ] }
+    ]));
+    let mut shuffled_req = with_days(json!([
+        { "dow": 1, "segments": [
+            { "startMin": 0, "endMin": 300 },
+            { "startMin": 0, "endMin": 180 },
+            { "startMin": 0, "endMin": 60 },
+            { "startMin": 600, "endMin": 660 }
+        ] }
+    ]));
+    for req in [&mut sorted_req, &mut shuffled_req] {
+        req["settings"]["nightFromMin"] = json!(120);
+        req["settings"]["nightToMin"] = json!(360);
+    }
+    let sorted = run(&sorted_req.to_string());
+    let shuffled = run(&shuffled_req.to_string());
+    assert_eq!(sorted["hours"], shuffled["hours"]);
+    assert_eq!(sorted["lines"], shuffled["lines"]);
+    assert_eq!(sorted["brutto"], shuffled["brutto"]);
+    assert_eq!(sorted["netto"], shuffled["netto"]);
+    assert_eq!(sorted["doWyplaty"], shuffled["doWyplaty"]);
+    // 10 h worked -> 2 h overtime; 1 h falls in the 02:00-06:00 night window (100 %) and
+    // 1 h at 50 %. The pre-fix reverse walk took [0,60] first and classified 0 min at night.
+    assert_eq!(shuffled["hours"]["worked"], "10.00");
+    assert_eq!(shuffled["hours"]["overtime50"], "1.00");
+    assert_eq!(shuffled["hours"]["overtime100"], "1.00");
+    assert_eq!(shuffled["hours"]["night"], "4.00");
+}
+
+#[test]
+fn netto_and_do_wyplaty_overflow_come_back_as_json_errors() {
+    // RD-7: an item can be up to i64::MAX at 1/10000 zł (92_233_720_368_547_758 grosz);
+    // 101 of them overflow the netto += and do_wyplaty -= accumulators. Both must return an
+    // error, never panic in debug or wrap to a wrong payslip in release.
+    let max_amount = "922337203685477.5807";
+    let mut v = with_days(json!([]));
+    v["extras"] = Value::Array(vec![
+        json!({ "name": "Ekwiwalent", "amount": max_amount, "inBrutto": false, "inNetto": true });
+        101
+    ]);
+    assert_eq!(error_of(&v), "amount out of range");
+
+    let mut v = with_days(json!([]));
+    v["deductions"] =
+        Value::Array(vec![json!({ "name": "Potracenie", "amount": max_amount }); 101]);
+    assert_eq!(error_of(&v), "amount out of range");
+
+    // 100 fit exactly: 100 x 92_233_720_368_547_758 = i64::MAX - 7.
+    let mut v = with_days(json!([]));
+    v["extras"] = Value::Array(vec![
+        json!({ "name": "Ekwiwalent", "amount": max_amount, "inBrutto": false, "inNetto": true });
+        100
+    ]);
+    let ok = run(&v.to_string());
+    assert_eq!(ok["netto"], "92233720368547758.00");
+    assert_eq!(ok["doWyplaty"], "92233720368547758.00");
+
+    let mut v = with_days(json!([]));
+    v["deductions"] =
+        Value::Array(vec![json!({ "name": "Potracenie", "amount": max_amount }); 100]);
+    let ok = run(&v.to_string());
+    assert_eq!(ok["netto"], "0.00");
+    assert_eq!(ok["doWyplaty"], "-92233720368547758.00");
+}
+
+#[test]
 fn percent_with_extra_decimals_rounds_once() {
     // CC-9: 9.76495 % is 976 units (9.76 %), not 977 as the old parse-then-divide gave.
     let plain = run(&with_days(night_shift_days()).to_string());

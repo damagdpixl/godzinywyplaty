@@ -2,9 +2,12 @@ package pl.godzinywyplaty.auth
 
 import android.content.Context
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -62,9 +65,8 @@ internal class AuthSession(
     private val tokens: TokenStorage,
     private val api: AuthApi,
 ) {
-    private val _state = MutableStateFlow<AuthState>(
-        tokens.load()?.let { AuthState.SignedIn(it.email) } ?: AuthState.SignedOut
-    )
+    /** Starts signed out; the Keystore read runs on [Dispatchers.IO], never on the caller's thread. */
+    private val _state = MutableStateFlow<AuthState>(AuthState.SignedOut)
 
     fun state(): StateFlow<AuthState> = _state
 
@@ -82,6 +84,17 @@ internal class AuthSession(
 
     /** Serializes token-store reads/writes (Keystore + fsync) and keeps them on Dispatchers.IO. */
     private val storeGate = Mutex()
+
+    init {
+        // Initial load is Keystore I/O: off the main thread. A login/logout/wipe that lands first
+        // bumps epoch, so a stale load can never overwrite the newer state.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            val saved = runCatching { storeGate.withLock { tokens.load() } }.getOrNull()
+            synchronized(stateLock) {
+                if (epoch == 0L && saved != null) _state.value = AuthState.SignedIn(saved.email)
+            }
+        }
+    }
 
     suspend fun register(email: String, password: String): Result<Unit> = attempt {
         expect(
@@ -184,7 +197,7 @@ internal class AuthSession(
         val started = synchronized(stateLock) { epoch }
         val saved = storeGate.withLock { withContext(Dispatchers.IO) { tokens.load() } }
         if (saved == null) {
-            if (synchronized(stateLock) { epoch } == started) wipe()
+            if (synchronized(stateLock) { epoch } == started) wipe(started)
             return false
         }
         val res = try {
@@ -195,7 +208,7 @@ internal class AuthSession(
             throw AuthException("io_error", e.message ?: "network")
         }
         if (synchronized(stateLock) { epoch } != started) return false // logout/login won the race
-        if (res.code == 401) { wipe(); return false } // token_invalid: re-login, keep her shifts
+        if (res.code == 401) { wipe(started); return false } // token_invalid: re-login, keep her shifts
         if (res.code !in 200..299) throw failure(res) // 5xx: keep tokens, retry later
         val body = JSONObject(res.body)
         val rotated = Tokens(body.getString("refresh"), saved.email)
@@ -214,14 +227,26 @@ internal class AuthSession(
         }
     }
 
-    private suspend fun wipe() {
-        synchronized(stateLock) {
-            access = null
-            epoch++
-            pendingEmail = null
-            _state.value = AuthState.SignedOut
+    /**
+     * One critical section on [storeGate] around both the state change and the store clear, so a
+     * login that saved a new token cannot have it cleared while its SignedIn state stays published.
+     * [expected] drops the wipe when another login/logout already won the race (epoch moved).
+     */
+    private suspend fun wipe(expected: Long? = null) {
+        storeGate.withLock {
+            val stale = synchronized(stateLock) {
+                if (expected != null && epoch != expected) {
+                    true
+                } else {
+                    access = null
+                    epoch++
+                    pendingEmail = null
+                    _state.value = AuthState.SignedOut
+                    false
+                }
+            }
+            if (!stale) withContext(Dispatchers.IO) { tokens.clear() }
         }
-        storeGate.withLock { withContext(Dispatchers.IO) { tokens.clear() } }
     }
 
     private fun expect(res: HttpResult) {

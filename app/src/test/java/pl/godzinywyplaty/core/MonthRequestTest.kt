@@ -80,4 +80,32 @@ class MonthRequestTest {
         assertEquals(1420, segments.getJSONObject(0).getInt("endMin"))
         assertEquals(100, segmentMinutes(days))
     }
+
+    @Test
+    fun mergedDaySegmentsAreSortedByStartTime() {
+        val monday = LocalDate.of(2026, 12, 7)
+        val tuesday = LocalDate.of(2026, 12, 8)
+        val shifts = listOf(
+            // caller order is not chronological
+            Shift(id = "evening", date = monday, startMin = 1020, endMin = 1260, breakMin = 0),
+            Shift(id = "morning", date = monday, startMin = 360, endMin = 840, breakMin = 0),
+            // overnight tail [0..180] on Tuesday merges with Tuesday's own [0..60] shift
+            Shift(id = "night", date = monday, startMin = 1320, endMin = 180, breakMin = 0),
+            Shift(id = "early", date = tuesday, startMin = 0, endMin = 60, breakMin = 0),
+        )
+
+        val days = JSONObject(MonthRequest.build(2026, 12, shifts, Settings())).getJSONArray("days")
+        val byDate = (0 until days.length()).map { days.getJSONObject(it) }.associateBy { it.getString("date") }
+        fun segments(date: String): List<Pair<Int, Int>> {
+            val arr = byDate.getValue(date).getJSONArray("segments")
+            return (0 until arr.length()).map {
+                arr.getJSONObject(it).getInt("startMin") to arr.getJSONObject(it).getInt("endMin")
+            }
+        }
+
+        assertEquals(setOf("2026-12-07", "2026-12-08"), byDate.keys)
+        assertEquals(listOf(360 to 840, 1020 to 1260, 1320 to 1440), segments("2026-12-07"))
+        assertEquals(listOf(0 to 60, 0 to 180), segments("2026-12-08"))
+        assertEquals(480 + 240 + 120 + 180 + 60, segmentMinutes(days))
+    }
 }

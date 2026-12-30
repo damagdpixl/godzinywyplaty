@@ -2,6 +2,7 @@ package pl.godzinywyplaty.auth
 
 import pl.godzinywyplaty.core.Shift
 import java.time.LocalDate
+import java.util.concurrent.CopyOnWriteArrayList
 
 internal const val LOGIN_BODY =
     """{"access":"a1","refresh":"r1","expires_in":900,"user":{"id":"u","email":"a@b.pl","verified":true}}"""
@@ -24,8 +25,12 @@ internal class RecordingTokens(
 ) : TokenStorage {
     val saveThreads = mutableListOf<String>()
     val clearThreads = mutableListOf<String>()
+    val loadThreads = CopyOnWriteArrayList<String>()
 
-    override fun load(): Tokens? = value
+    override fun load(): Tokens? {
+        loadThreads += Thread.currentThread().name
+        return value
+    }
 
     override fun save(tokens: Tokens) {
         if (failSave) throw IllegalStateException("keystore gone")

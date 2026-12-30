@@ -29,4 +29,18 @@ class NavPolicyTest {
         assertFalse(showsTabs(Route.Payslip))
         assertFalse(showsTabs(Route.Account))
     }
+
+    @Test
+    fun calendarMonthFollowsRolloverButSurvivesRotation() {
+        // Rotation / process restore: the saved browsed month must not snap back to the current one.
+        assertEquals("2026-11" to "2026-12", syncCalendarMonth("2026-11", "2026-12", "2026-12"))
+        // An untouched calendar follows a month rollover (DayClock refresh).
+        assertEquals("2027-01" to "2027-01", syncCalendarMonth("2026-12", "2026-12", "2027-01"))
+        // After the rollover the new month is the baseline; a later rotation stays put.
+        assertEquals("2027-01" to "2027-01", syncCalendarMonth("2027-01", "2027-01", "2027-01"))
+        // Browsing after the rollover survives the next rotation.
+        assertEquals("2026-10" to "2027-01", syncCalendarMonth("2026-10", "2027-01", "2027-01"))
+        // A second rollover while browsing keeps the browsed month, only advances the baseline.
+        assertEquals("2026-10" to "2027-02", syncCalendarMonth("2026-10", "2027-01", "2027-02"))
+    }
 }
