@@ -21,10 +21,25 @@ cp target/aarch64-linux-android/release/libgodziny_core.so ../app/src/main/jniLi
 cp target/x86_64-linux-android/release/libgodziny_core.so  ../app/src/main/jniLibs/x86_64/
 ```
 
-`core/.cargo/config.toml` points the linker at the NDK's clang and adds
-`-Wl,-z,max-page-size=16384`, so the `.so` is 16 KB-page compatible (Android 15+). The checked-in
-file holds absolute paths for this PC's NDK (`C:/Users/Admin/...`); on another machine edit its
-`ar`/`linker` paths to your own NDK location before cross-building.
+### Linker config (first-time setup on a new machine)
+
+`core/.cargo/config.toml` is machine-specific and **not tracked** (it is in `.gitignore`). Copy the
+tracked template and fill in your own NDK root before the first Android cross-build:
+
+```bash
+cd core
+cp .cargo/config.toml.example .cargo/config.toml
+# then edit .cargo/config.toml: replace every <NDK> with your NDK root, e.g.
+#   Windows: C:/Users/<you>/AppData/Local/Android/Sdk/ndk/26.3.11579264
+#   Linux:   /home/<you>/Android/Sdk/ndk/26.3.11579264
+#   macOS:   /Users/<you>/Library/Android/sdk/ndk/26.3.11579264
+# on Linux/macOS also replace windows-x86_64 with linux-x86_64 / darwin-x86_64
+```
+
+The file points `ar`/`linker` at the NDK's `llvm-ar`/`clang` for each Android target and adds
+`-Wl,-z,max-page-size=16384`, so the `.so` is 16 KB-page compatible (Android 15+). The NDK version
+must equal `ndkVersion` in `app/build.gradle` (26.3.11579264). Host `cargo test` ignores the
+template's `[target.*]` sections.
 
 > **Two Rust installations?** If a standalone Rust is earlier in `PATH` than the rustup proxies,
 > android-target builds fail with `can't find crate for 'core'`. Put `~/.cargo/bin` first, and run

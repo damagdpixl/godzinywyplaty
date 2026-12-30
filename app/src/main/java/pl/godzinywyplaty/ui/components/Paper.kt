@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import pl.godzinywyplaty.R
 import pl.godzinywyplaty.ui.theme.LocalReduceMotion
 import pl.godzinywyplaty.ui.theme.Paper
 
@@ -445,11 +447,12 @@ fun PaperSwitch(
     val shape = RoundedCornerShape(2.dp)
     val spec: AnimationSpec<Dp> = if (LocalReduceMotion.current) snap() else tween(180, easing = Overshoot)
     val travel by animateDpAsState(if (checked) 24.dp else 0.dp, spec, label = "knob")
+    val stateText = stringResource(if (checked) R.string.set_switch_on else R.string.set_switch_off)
     Box(
         modifier
             .size(width = 56.dp, height = 48.dp)
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
-            .semantics { stateDescription = if (checked) "włączone" else "wyłączone" }
+            .semantics { stateDescription = stateText }
             .graphicsLayer { alpha = if (enabled) 1f else 0.45f },
         contentAlignment = Alignment.Center,
     ) {

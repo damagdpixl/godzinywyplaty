@@ -2,6 +2,7 @@
 build/
 app/build/
 core/target/
+core/.cargo/config.toml
 server/target/
 server/.env
 *.apk

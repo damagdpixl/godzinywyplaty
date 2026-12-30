@@ -3,10 +3,12 @@
 //! The dev mailer prints the code to stdout, which a test cannot read back, so after registering the
 //! stored hash is replaced with a known code. Everything else goes through the HTTP surface.
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::{
     body::{to_bytes, Body},
+    extract::ConnectInfo,
     http::{header, Request, StatusCode},
     Router,
 };
@@ -18,17 +20,71 @@ use uuid::Uuid;
 
 const CODE: &str = "424242";
 const PASSWORD: &str = "correct horse battery";
+const DEFAULT_PEER: &str = "127.0.0.1";
 
 fn test_app(pool: PgPool) -> Router {
+    test_app_with_proxy(pool, false)
+}
+
+fn test_app_with_proxy(pool: PgPool, trust_proxy: bool) -> Router {
     let cfg = Config {
         database_url: String::new(),
         jwt_secret: "test-secret".into(),
+        trust_proxy,
         ..Config::from_env()
     };
     app(AppState {
         pool,
         cfg: Arc::new(cfg),
     })
+}
+
+async fn response_json(response: axum::response::Response) -> (StatusCode, Value) {
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let json = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+    };
+    (status, json)
+}
+
+/// Raw request helper for malformed inputs that the JSON `send` helper cannot build.
+async fn raw_send(router: &Router, request: Request<Body>) -> (StatusCode, Value) {
+    let response = router.clone().oneshot(request).await.unwrap();
+    response_json(response).await
+}
+
+async fn send_from(
+    router: &Router,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+    bearer: Option<&str>,
+    peer: Option<&str>,
+    forwarded_for: Option<&str>,
+) -> (StatusCode, Value) {
+    let mut request = Request::builder().method(method).uri(uri);
+    if body.is_some() {
+        request = request.header(header::CONTENT_TYPE, "application/json");
+    }
+    if let Some(token) = bearer {
+        request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    if let Some(xff) = forwarded_for {
+        request = request.header("x-forwarded-for", xff);
+    }
+    let body = body
+        .map(|value| Body::from(value.to_string()))
+        .unwrap_or_else(Body::empty);
+    let mut request = request.body(body).unwrap();
+    let ip = peer.unwrap_or(DEFAULT_PEER);
+    let addr: SocketAddr = format!("{ip}:40000").parse().expect("test peer address");
+    request.extensions_mut().insert(ConnectInfo(addr));
+
+    let response = router.clone().oneshot(request).await.unwrap();
+    response_json(response).await
 }
 
 async fn send(
@@ -38,30 +94,18 @@ async fn send(
     body: Option<Value>,
     bearer: Option<&str>,
 ) -> (StatusCode, Value) {
-    let mut request = Request::builder().method(method).uri(uri);
-    if body.is_some() {
-        request = request.header(header::CONTENT_TYPE, "application/json");
-    }
-    if let Some(token) = bearer {
-        request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
-    }
-    let body = body
-        .map(|value| Body::from(value.to_string()))
-        .unwrap_or_else(Body::empty);
+    send_from(router, method, uri, body, bearer, None, None).await
+}
 
-    let response = router
-        .clone()
-        .oneshot(request.body(body).unwrap())
-        .await
-        .unwrap();
-    let status = response.status();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let json = if bytes.is_empty() {
-        Value::Null
-    } else {
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null)
-    };
-    (status, json)
+async fn send_with_peer(
+    router: &Router,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+    peer: &str,
+    forwarded_for: Option<&str>,
+) -> (StatusCode, Value) {
+    send_from(router, method, uri, body, None, Some(peer), forwarded_for).await
 }
 
 async fn register_and_verify(pool: &PgPool, app: &Router, email: &str, password: &str) {
@@ -685,4 +729,227 @@ async fn delete_account_erases_user_and_rows(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test]
+async fn invalid_email_returns_documented_code(pool: PgPool) {
+    let app = test_app(pool);
+
+    for bad in ["a@b", "@@", "nope", "a b@example.com", "user@", "a@b..pl", "@example.com"] {
+        let (status, body) = send(
+            &app,
+            "POST",
+            "/auth/register",
+            Some(json!({ "email": bad, "password": PASSWORD })),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "register {bad:?}");
+        assert_eq!(body["error"], "invalid_email", "register {bad:?}");
+        assert!(body["message"].as_str().is_some_and(|m| !m.is_empty()));
+
+        let (status, body) = send(
+            &app,
+            "POST",
+            "/auth/reset/request",
+            Some(json!({ "email": bad })),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "reset/request {bad:?}");
+        assert_eq!(body["error"], "invalid_email", "reset/request {bad:?}");
+    }
+
+    // A well-formed address with a short password is still weak_password, not invalid_email.
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/auth/register",
+        Some(json!({ "email": "anna@example.com", "password": "short" })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "weak_password");
+
+    // reset/request stays 202 for a well-formed address, known or not.
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/auth/reset/request",
+        Some(json!({ "email": "nobody@example.com" })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(body["status"], "sent");
+}
+
+#[sqlx::test]
+async fn malformed_json_rejections_are_json_bad_request(pool: PgPool) {
+    let app = test_app(pool);
+
+    let malformed = Request::builder()
+        .method("POST")
+        .uri("/auth/login")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from("{\"email\": "))
+        .unwrap();
+    let (status, body) = raw_send(&app, malformed).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "bad_request");
+    assert!(body["message"].as_str().is_some_and(|m| !m.is_empty()));
+
+    let missing_content_type = Request::builder()
+        .method("POST")
+        .uri("/auth/login")
+        .body(Body::from(
+            json!({ "email": "anna@example.com", "password": PASSWORD }).to_string(),
+        ))
+        .unwrap();
+    let (status, body) = raw_send(&app, missing_content_type).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "bad_request");
+
+    let missing_field = Request::builder()
+        .method("POST")
+        .uri("/auth/login")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({ "email": "anna@example.com" }).to_string()))
+        .unwrap();
+    let (status, body) = raw_send(&app, missing_field).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "bad_request");
+
+    let wrong_type = Request::builder()
+        .method("POST")
+        .uri("/auth/login")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({ "email": 7, "password": PASSWORD }).to_string(),
+        ))
+        .unwrap();
+    let (status, body) = raw_send(&app, wrong_type).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "bad_request");
+}
+
+#[sqlx::test]
+async fn login_ip_limit_uses_tcp_peer_not_forwarded_for(pool: PgPool) {
+    let app = test_app(pool);
+
+    // Every request rotates X-Forwarded-For and uses a different e-mail, so only the per-IP rule
+    // can stop the sixth request. The key must come from the TCP peer, not the header.
+    for i in 0..5 {
+        let (status, body) = send_with_peer(
+            &app,
+            "POST",
+            "/auth/login",
+            Some(json!({ "email": format!("spoof-{i}@example.com"), "password": "wrong password" })),
+            "203.0.113.7",
+            Some(&format!("198.51.100.{i}")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "attempt {i}");
+        assert_eq!(body["error"], "invalid_credentials");
+    }
+    let (status, body) = send_with_peer(
+        &app,
+        "POST",
+        "/auth/login",
+        Some(json!({ "email": "spoof-5@example.com", "password": "wrong password" })),
+        "203.0.113.7",
+        Some("198.51.100.200"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body["error"], "rate_limited");
+}
+
+#[sqlx::test]
+async fn trusted_proxy_uses_rightmost_forwarded_for_hop(pool: PgPool) {
+    let app = test_app_with_proxy(pool, true);
+
+    // One peer, one rightmost hop; changing only the attacker-supplied left hops must not mint
+    // fresh buckets.
+    for i in 0..5 {
+        let (status, body) = send_with_peer(
+            &app,
+            "POST",
+            "/auth/login",
+            Some(json!({ "email": format!("proxy-{i}@example.com"), "password": "wrong password" })),
+            "127.0.0.1",
+            Some(&format!("10.0.0.{i}, 198.51.100.9")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "attempt {i}");
+        assert_eq!(body["error"], "invalid_credentials");
+    }
+    let (status, body) = send_with_peer(
+        &app,
+        "POST",
+        "/auth/login",
+        Some(json!({ "email": "proxy-extra@example.com", "password": "wrong password" })),
+        "127.0.0.1",
+        Some("10.0.0.77, 198.51.100.9"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body["error"], "rate_limited");
+
+    // A different rightmost client IP is a different bucket.
+    let (status, body) = send_with_peer(
+        &app,
+        "POST",
+        "/auth/login",
+        Some(json!({ "email": "proxy-other@example.com", "password": "wrong password" })),
+        "127.0.0.1",
+        Some("10.0.0.1, 198.51.100.10"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"], "invalid_credentials");
+}
+
+#[sqlx::test]
+async fn reset_request_has_per_ip_limit(pool: PgPool) {
+    let app = test_app(pool);
+
+    for i in 0..10 {
+        let (status, body) = send_with_peer(
+            &app,
+            "POST",
+            "/auth/reset/request",
+            Some(json!({ "email": format!("reset-{i}@example.com") })),
+            "203.0.113.8",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "request {i}");
+        assert_eq!(body["status"], "sent");
+    }
+    let (status, body) = send_with_peer(
+        &app,
+        "POST",
+        "/auth/reset/request",
+        Some(json!({ "email": "reset-over@example.com" })),
+        "203.0.113.8",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body["error"], "rate_limited");
+
+    // Another peer still has its own budget.
+    let (status, body) = send_with_peer(
+        &app,
+        "POST",
+        "/auth/reset/request",
+        Some(json!({ "email": "reset-other@example.com" })),
+        "203.0.113.9",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(body["status"], "sent");
 }

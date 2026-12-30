@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import pl.godzinywyplaty.MainActivity
 import pl.godzinywyplaty.R
+import pl.godzinywyplaty.widget.MonthWidget
 import java.time.ZonedDateTime
 
 /**
@@ -79,7 +80,27 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 }
 
-/** BOOT_COMPLETED clears all alarms; re-arm the daily one. */
+/**
+ * BOOT_COMPLETED clears all alarms and the launcher may not send APPWIDGET_UPDATE after boot:
+ * re-arm the daily reminder and the widget's midnight alarm, then repaint the widget now so a
+ * month/day rollover while powered off is visible immediately (best-effort inside refresh).
+ */
+internal fun rearmAfterBoot(
+    ensureReminder: () -> Unit,
+    scheduleMidnight: () -> Unit,
+    refreshWidget: () -> Unit,
+) {
+    ensureReminder()
+    scheduleMidnight()
+    refreshWidget()
+}
+
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = Reminder.ensureScheduled(context)
+    override fun onReceive(context: Context, intent: Intent) {
+        rearmAfterBoot(
+            ensureReminder = { Reminder.ensureScheduled(context) },
+            scheduleMidnight = { MonthWidget.scheduleMidnight(context) },
+            refreshWidget = { MonthWidget.refresh(context) },
+        )
+    }
 }

@@ -12,6 +12,9 @@ pub enum ApiError {
     InvalidCredentials,
     EmailTaken,
     WeakPassword,
+    InvalidEmail,
+    /// Malformed JSON/query input rejected by an extractor; `message` comes from the rejection.
+    BadRequest(String),
     TokenExpired,
     TokenInvalid,
     RateLimited,
@@ -32,6 +35,8 @@ impl ApiError {
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             Self::NotVerified => StatusCode::FORBIDDEN,
             Self::WeakPassword
+            | Self::InvalidEmail
+            | Self::BadRequest(_)
             | Self::InvalidTimestamp
             | Self::TooManyShifts
             | Self::TooManyAdditions => StatusCode::BAD_REQUEST,
@@ -44,6 +49,8 @@ impl ApiError {
             Self::InvalidCredentials => "invalid_credentials",
             Self::EmailTaken => "email_taken",
             Self::WeakPassword => "weak_password",
+            Self::InvalidEmail => "invalid_email",
+            Self::BadRequest(_) => "bad_request",
             Self::TokenExpired => "token_expired",
             Self::TokenInvalid => "token_invalid",
             Self::RateLimited => "rate_limited",
@@ -55,19 +62,21 @@ impl ApiError {
         }
     }
 
-    fn message(&self) -> &'static str {
+    fn message(&self) -> String {
         match self {
-            Self::InvalidCredentials => "invalid email or password",
-            Self::EmailTaken => "email already taken",
-            Self::WeakPassword => "password must be at least 10 characters",
-            Self::TokenExpired => "token expired",
-            Self::TokenInvalid => "invalid token",
-            Self::RateLimited => "too many requests",
-            Self::NotVerified => "email not verified",
-            Self::InvalidTimestamp => "timestamp out of range",
-            Self::TooManyShifts => "at most 500 shifts per request",
-            Self::TooManyAdditions => "at most 500 additions per request",
-            Self::Internal => "internal server error",
+            Self::InvalidCredentials => "invalid email or password".to_string(),
+            Self::EmailTaken => "email already taken".to_string(),
+            Self::WeakPassword => "password must be at least 10 characters".to_string(),
+            Self::InvalidEmail => "invalid email address".to_string(),
+            Self::BadRequest(detail) => detail.clone(),
+            Self::TokenExpired => "token expired".to_string(),
+            Self::TokenInvalid => "invalid token".to_string(),
+            Self::RateLimited => "too many requests".to_string(),
+            Self::NotVerified => "email not verified".to_string(),
+            Self::InvalidTimestamp => "timestamp out of range".to_string(),
+            Self::TooManyShifts => "at most 500 shifts per request".to_string(),
+            Self::TooManyAdditions => "at most 500 additions per request".to_string(),
+            Self::Internal => "internal server error".to_string(),
         }
     }
 }

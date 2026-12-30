@@ -4,4 +4,8 @@
 	# Liveness: proxied untouched so uptime checks hit the app, not a cache.
 	reverse_proxy /health 127.0.0.1:8081
 	reverse_proxy 127.0.0.1:8081
+
+	# Caddy appends the real client address to X-Forwarded-For; the backend must run with
+	# GW_TRUST_PROXY=1 (see deploy/.env.example) to key per-IP rate limits on that rightmost hop.
+	# Bind gw-server to 127.0.0.1:8081 so this proxy is the only path to it.
 }

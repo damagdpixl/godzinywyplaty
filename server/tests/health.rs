@@ -8,13 +8,20 @@ use gw_server::{app, AppState, Config};
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
 
-/// Skipped when DATABASE_URL is unset so `cargo test` stays green offline.
+/// All database-backed suites require `DATABASE_URL`; failing loudly here is deliberate so a
+/// run without Postgres can never look green while skipping the integration coverage.
+fn database_url() -> String {
+    std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        panic!(
+            "DATABASE_URL is not set: start the test database with `cd server && docker compose up -d db`, \
+             then rerun with `DATABASE_URL=postgres://gw:gw@localhost:5433/gw cargo test` (see server/README.md)"
+        )
+    })
+}
+
 #[tokio::test]
 async fn health_reports_db() {
-    let Ok(url) = std::env::var("DATABASE_URL") else {
-        eprintln!("skipping health test: DATABASE_URL is not set");
-        return;
-    };
+    let url = database_url();
 
     let pool = PgPoolOptions::new()
         .max_connections(2)

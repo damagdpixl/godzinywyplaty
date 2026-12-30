@@ -15,6 +15,8 @@ import org.json.JSONObject
 import java.util.Locale
 
 sealed class AuthState {
+    /** Initial Keystore load has not settled yet; the Account screen renders a neutral placeholder. */
+    object Loading : AuthState()
     object SignedOut : AuthState()
     data class SignedIn(val email: String, val verified: Boolean = true) : AuthState()
 }
@@ -65,8 +67,8 @@ internal class AuthSession(
     private val tokens: TokenStorage,
     private val api: AuthApi,
 ) {
-    /** Starts signed out; the Keystore read runs on [Dispatchers.IO], never on the caller's thread. */
-    private val _state = MutableStateFlow<AuthState>(AuthState.SignedOut)
+    /** Starts loading; the Keystore read runs on [Dispatchers.IO], never on the caller's thread. */
+    private val _state = MutableStateFlow<AuthState>(AuthState.Loading)
 
     fun state(): StateFlow<AuthState> = _state
 
@@ -91,7 +93,9 @@ internal class AuthSession(
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             val saved = runCatching { storeGate.withLock { tokens.load() } }.getOrNull()
             synchronized(stateLock) {
-                if (epoch == 0L && saved != null) _state.value = AuthState.SignedIn(saved.email)
+                if (epoch == 0L) {
+                    _state.value = if (saved != null) AuthState.SignedIn(saved.email) else AuthState.SignedOut
+                }
             }
         }
     }

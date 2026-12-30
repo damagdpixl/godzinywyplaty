@@ -48,6 +48,14 @@
     <string name="badge_saturday">субота</string>
     <string name="badge_overtime">понаднормові</string>
     <string name="badge_planned">запланована</string>
+    <string name="month_line_wage">Основна зарплата</string>
+    <string name="month_line_saturday">Доплата DWS (субота)</string>
+    <string name="month_line_overtime">Оплата надурочних годин</string>
+    <string name="month_line_night">Оплата нічних годин</string>
+    <string name="month_line_overtime_bonus">Доплата за надурочні 50 %</string>
+    <string name="month_line_overtime_bonus_mixed">Доплата за надурочні</string>
+    <string name="month_line_sunday">Недільна доплата</string>
+    <string name="month_line_holiday">Святкова доплата</string>
 
     <string name="add_eyebrow">Зміна</string>
     <string name="add_title_new">Нова зміна</string>
@@ -113,6 +121,8 @@
     <string name="set_err_percent">Вкажіть відсоток від 0 до 100</string>
     <string name="set_err_minutes">Вкажіть кількість хвилин від 0 до 480</string>
     <string name="set_err_time">Час у форматі 22:00</string>
+    <string name="set_switch_on">увімкнено</string>
+    <string name="set_switch_off">вимкнено</string>
 
     <string-array name="month_locative">
         <item>січні</item>
@@ -186,6 +196,7 @@
 
     <string name="acct_sec">Акаунт</string>
     <string name="acct_title">Акаунт</string>
+    <string name="acct_loading">Завантаження…</string>
     <string name="acct_set_line">Зміни зберігаються лише на цьому телефоні. Якщо ви його втратите, відновити їх не вийде.</string>
     <string name="acct_manage">Керування акаунтом</string>
     <string name="acct_email">Ел. пошта</string>
@@ -229,6 +240,8 @@
     <string name="acct_err_offline">Немає інтернету. Зміни далі зберігаються на телефоні — спробуйте пізніше.</string>
     <string name="acct_err_rate">Забагато спроб. Зачекайте 15 хвилин.</string>
     <string name="acct_err_link">Це посилання вже не працює. Надішліть нове.</string>
+    <string name="acct_err_code">Код неправильний. Перевірте 6 цифр із повідомлення.</string>
+    <string name="acct_err_server">Не вдалося зв’язатися із сервером. Спробуйте пізніше.</string>
     <string name="acct_err_password">Пароль має містити щонайменше 10 символів.</string>
     <string name="acct_err_email">Вкажіть адресу ел. пошти.</string>
     <string name="acct_privacy">На сервері лише ел. пошта та ваші зміни. Фото розрахунків нікуди не надсилаються.</string>

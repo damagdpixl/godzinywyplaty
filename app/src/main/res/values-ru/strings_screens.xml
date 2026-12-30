@@ -48,6 +48,14 @@
     <string name="badge_saturday">суббота</string>
     <string name="badge_overtime">сверхурочные</string>
     <string name="badge_planned">запланирована</string>
+    <string name="month_line_wage">Основная зарплата</string>
+    <string name="month_line_saturday">Доплата DWS (суббота)</string>
+    <string name="month_line_overtime">Оплата сверхурочных часов</string>
+    <string name="month_line_night">Оплата ночных часов</string>
+    <string name="month_line_overtime_bonus">Доплата за сверхурочные 50 %</string>
+    <string name="month_line_overtime_bonus_mixed">Доплата за сверхурочные</string>
+    <string name="month_line_sunday">Воскресная доплата</string>
+    <string name="month_line_holiday">Праздничная доплата</string>
 
     <string name="add_eyebrow">Смена</string>
     <string name="add_title_new">Новая смена</string>
@@ -113,6 +121,8 @@
     <string name="set_err_percent">Укажите процент от 0 до 100</string>
     <string name="set_err_minutes">Укажите количество минут от 0 до 480</string>
     <string name="set_err_time">Время в формате 22:00</string>
+    <string name="set_switch_on">включено</string>
+    <string name="set_switch_off">выключено</string>
 
     <string-array name="month_locative">
         <item>январе</item>
@@ -186,6 +196,7 @@
 
     <string name="acct_sec">Аккаунт</string>
     <string name="acct_title">Аккаунт</string>
+    <string name="acct_loading">Загрузка…</string>
     <string name="acct_set_line">Изменения сохраняются только на этом телефоне. Если вы его потеряете, восстановить их не получится.</string>
     <string name="acct_manage">Управление аккаунтом</string>
     <string name="acct_email">Эл. почта</string>
@@ -229,6 +240,8 @@
     <string name="acct_err_offline">Нет интернета. Изменения по-прежнему сохраняются на телефоне — попробуйте позже.</string>
     <string name="acct_err_rate">Слишком много попыток. Подождите 15 минут.</string>
     <string name="acct_err_link">Эта ссылка уже не работает. Отправьте новую.</string>
+    <string name="acct_err_code">Неверный код. Проверьте 6 цифр из сообщения.</string>
+    <string name="acct_err_server">Не удалось связаться с сервером. Попробуйте позже.</string>
     <string name="acct_err_password">Пароль должен содержать не менее 10 символов.</string>
     <string name="acct_err_email">Укажите адрес эл. почты.</string>
     <string name="acct_privacy">На сервере только эл. почта и ваши изменения. Фото расчёток никуда не отправляются.</string>

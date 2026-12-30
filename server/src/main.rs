@@ -1,3 +1,4 @@
+use std::net::SocketAddr;
 use std::sync::Arc;
 
 use gw_server::{app, AppState, Config};
@@ -33,6 +34,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         pool,
         cfg: Arc::new(cfg),
     };
-    axum::serve(listener, app(state)).await?;
+    // ConnectInfo supplies the TCP peer address for per-IP rate limits; without
+    // `into_make_service_with_connect_info` the handlers cannot see the real peer.
+    axum::serve(
+        listener,
+        app(state).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }

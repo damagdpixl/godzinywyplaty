@@ -1,7 +1,7 @@
 //! Handlers for `PUT /sync` and `GET /sync`. Contract: `docs/sync-contract.md`.
 
 use axum::{
-    extract::{Query, State},
+    extract::State,
     http::{header, HeaderMap},
     Json,
 };
@@ -14,6 +14,7 @@ use uuid::Uuid;
 use crate::{
     auth::tokens::{self, AccessError},
     error::ApiError,
+    extract::{ApiJson, ApiQuery},
     state::AppState,
 };
 
@@ -104,7 +105,7 @@ pub(crate) struct PullResponse {
 pub(crate) async fn push(
     State(st): State<AppState>,
     headers: HeaderMap,
-    Json(req): Json<PushRequest>,
+    ApiJson(req): ApiJson<PushRequest>,
 ) -> Result<Json<PushResponse>, ApiError> {
     let user = live_user_from_bearer(&st.pool, &headers, &st.cfg.jwt_secret).await?;
 
@@ -182,7 +183,7 @@ pub(crate) async fn push(
 pub(crate) async fn pull(
     State(st): State<AppState>,
     headers: HeaderMap,
-    Query(q): Query<PullQuery>,
+    ApiQuery(q): ApiQuery<PullQuery>,
 ) -> Result<Json<PullResponse>, ApiError> {
     let user = live_user_from_bearer(&st.pool, &headers, &st.cfg.jwt_secret).await?;
     let since = q.since.max(0);

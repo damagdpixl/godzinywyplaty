@@ -8,4 +8,22 @@
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
+    <!-- Explicit override themes for the in-app themeMode setting: values-night only follows the
+         system uiMode, so MainActivity picks one of these with setTheme() before super.onCreate(). -->
+    <style name="Theme.App.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ic_launcher_background</item>
+        <item name="android:statusBarColor">@color/ic_launcher_background</item>
+        <item name="android:navigationBarColor">@color/ic_launcher_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+    <style name="Theme.App.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#17181C</item>
+        <item name="android:statusBarColor">#17181C</item>
+        <item name="android:navigationBarColor">#17181C</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
 </resources>

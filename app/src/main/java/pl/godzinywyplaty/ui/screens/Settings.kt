@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import pl.godzinywyplaty.R
 import pl.godzinywyplaty.core.Settings
+import pl.godzinywyplaty.data.SettingsEdit
 import pl.godzinywyplaty.ui.components.BtnKind
 import pl.godzinywyplaty.ui.components.PaperButton
 import pl.godzinywyplaty.ui.components.PaperSwitch
@@ -30,7 +31,7 @@ import pl.godzinywyplaty.ui.components.Segmented
 internal fun Settings.withNightPercent(value: String): Settings = copy(nightPercent = value)
 
 @Composable
-fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccount: () -> Unit = {}) {
+fun SettingsScreen(settings: Settings, onEdit: (SettingsEdit) -> Unit, onOpenAccount: () -> Unit = {}) {
     Column(
         Modifier
             .fillMaxSize()
@@ -55,7 +56,7 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccou
                     else -> 0
                 },
                 onSelect = { index ->
-                    onChange(settings.copy(themeMode = when (index) { 1 -> "light"; 2 -> "dark"; else -> "auto" }))
+                    onEdit { s -> s.copy(themeMode = when (index) { 1 -> "light"; 2 -> "dark"; else -> "auto" }) }
                 },
             )
         }
@@ -65,14 +66,14 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccou
                 label = stringResource(R.string.set_rate),
                 initial = settings.rate,
                 suffix = stringResource(R.string.set_rate_suffix),
-                onCommit = { onChange(settings.copy(rate = it)) },
+                onCommit = { onEdit { s -> s.copy(rate = it) } },
             )
             Spacer(Modifier.height(12.dp))
             MoneyField(
                 label = stringResource(R.string.set_min_rate),
                 initial = settings.minimumRate,
                 scale = 4,
-                onCommit = { onChange(settings.copy(minimumRate = it)) },
+                onCommit = { onEdit { s -> s.copy(minimumRate = it) } },
             )
             Spacer(Modifier.height(6.dp))
             Text(stringResource(R.string.set_min_rate_helper), style = MetaStyle, color = muted)
@@ -85,7 +86,7 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccou
             Segmented(
                 options = bases.toList(),
                 selected = if (settings.nightBase == "own") 1 else 0,
-                onSelect = { index -> onChange(settings.copy(nightBase = if (index == 1) "own" else "minimum")) },
+                onSelect = { index -> onEdit { s -> s.copy(nightBase = if (index == 1) "own" else "minimum") } },
             )
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -93,14 +94,14 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccou
                     TimeField(
                         label = stringResource(R.string.set_night_from),
                         initialMin = settings.nightFromMin,
-                        onCommit = { onChange(settings.copy(nightFromMin = it)) },
+                        onCommit = { onEdit { s -> s.copy(nightFromMin = it) } },
                     )
                 }
                 Box(Modifier.weight(1f)) {
                     TimeField(
                         label = stringResource(R.string.set_night_to),
                         initialMin = settings.nightToMin,
-                        onCommit = { onChange(settings.copy(nightToMin = it)) },
+                        onCommit = { onEdit { s -> s.copy(nightToMin = it) } },
                     )
                 }
             }
@@ -108,7 +109,7 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccou
             PercentField(
                 label = stringResource(R.string.set_night_percent),
                 initial = settings.nightPercent,
-                onCommit = { onChange(settings.withNightPercent(it)) },
+                onCommit = { onEdit { s -> s.withNightPercent(it) } },
             )
         }
 
@@ -116,13 +117,13 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccou
             PercentField(
                 label = stringResource(R.string.set_ot_day),
                 initial = settings.overtimeDayPercent,
-                onCommit = { onChange(settings.copy(overtimeDayPercent = it)) },
+                onCommit = { onEdit { s -> s.copy(overtimeDayPercent = it) } },
             )
             Spacer(Modifier.height(12.dp))
             PercentField(
                 label = stringResource(R.string.set_ot_night),
                 initial = settings.overtimeNightPercent,
-                onCommit = { onChange(settings.copy(overtimeNightPercent = it)) },
+                onCommit = { onEdit { s -> s.copy(overtimeNightPercent = it) } },
             )
             Spacer(Modifier.height(6.dp))
             Text(stringResource(R.string.set_ot_helper), style = MetaStyle, color = muted)
@@ -130,13 +131,13 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccou
             PercentField(
                 label = stringResource(R.string.set_sunday),
                 initial = settings.sundayPercent,
-                onCommit = { onChange(settings.copy(sundayPercent = it)) },
+                onCommit = { onEdit { s -> s.copy(sundayPercent = it) } },
             )
             Spacer(Modifier.height(12.dp))
             PercentField(
                 label = stringResource(R.string.set_holiday),
                 initial = settings.holidayPercent,
-                onCommit = { onChange(settings.copy(holidayPercent = it)) },
+                onCommit = { onEdit { s -> s.copy(holidayPercent = it) } },
             )
         }
 
@@ -144,7 +145,7 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccou
             MoneyField(
                 label = stringResource(R.string.set_saturday),
                 initial = settings.saturdayFlat,
-                onCommit = { onChange(settings.copy(saturdayFlat = it)) },
+                onCommit = { onEdit { s -> s.copy(saturdayFlat = it) } },
             )
         }
 
@@ -154,13 +155,13 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccou
                     MinutesField(
                         label = stringResource(R.string.set_break_minutes),
                         initial = settings.breakMinutes.toString(),
-                        onCommit = { onChange(settings.copy(breakMinutes = it)) },
+                        onCommit = { onEdit { s -> s.copy(breakMinutes = it) } },
                     )
                 }
                 Spacer(Modifier.width(12.dp))
                 PaperSwitch(
                     checked = settings.breakPaid,
-                    onCheckedChange = { onChange(settings.copy(breakPaid = it)) },
+                    onCheckedChange = { checked -> onEdit { s -> s.copy(breakPaid = checked) } },
                 )
             }
             Spacer(Modifier.height(6.dp))
@@ -171,19 +172,19 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccou
             PercentField(
                 label = stringResource(R.string.set_ppk),
                 initial = settings.ppkPercent,
-                onCommit = { onChange(settings.copy(ppkPercent = it)) },
+                onCommit = { onEdit { s -> s.copy(ppkPercent = it) } },
             )
             Spacer(Modifier.height(12.dp))
             MoneyField(
                 label = stringResource(R.string.set_multisport),
                 initial = settings.multisport,
-                onCommit = { onChange(settings.copy(multisport = it)) },
+                onCommit = { onEdit { s -> s.copy(multisport = it) } },
             )
             Spacer(Modifier.height(12.dp))
             SwitchRow(
                 label = stringResource(R.string.set_pit_under26),
                 checked = settings.pitUnder26,
-                onChange = { onChange(settings.copy(pitUnder26 = it)) },
+                onToggle = { checked -> onEdit { s -> s.copy(pitUnder26 = checked) } },
             )
         }
 
@@ -191,7 +192,7 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccou
             SwitchRow(
                 label = stringResource(R.string.set_reduce_motion),
                 checked = settings.reduceMotion,
-                onChange = { onChange(settings.copy(reduceMotion = it)) },
+                onToggle = { checked -> onEdit { s -> s.copy(reduceMotion = checked) } },
             )
             Spacer(Modifier.height(6.dp))
             Text(stringResource(R.string.set_reduce_helper), style = MetaStyle, color = muted)
@@ -205,11 +206,11 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccou
                 "uk" to "Українська",
                 "ru" to "Русский",
             )
-            val short = listOf("Auto", "PL", "EN", "UK", "RU")
+            val short = listOf(stringResource(R.string.set_lang_auto), "PL", "EN", "UK", "RU")
             Segmented(
                 options = short,
                 selected = langs.indexOfFirst { it.first == settings.appLanguage }.coerceAtLeast(0),
-                onSelect = { index -> onChange(settings.copy(appLanguage = langs[index].first)) },
+                onSelect = { index -> onEdit { s -> s.copy(appLanguage = langs[index].first) } },
                 compact = true,
             )
             Spacer(Modifier.height(6.dp))
@@ -231,9 +232,9 @@ fun SettingsScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenAccou
 }
 
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(label: String, checked: Boolean, onToggle: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = BodyStyle, color = ink)
-        PaperSwitch(checked = checked, onCheckedChange = onChange)
+        PaperSwitch(checked = checked, onCheckedChange = onToggle)
     }
 }

@@ -10,18 +10,32 @@ import pl.godzinywyplaty.core.MonthAdditions
 import pl.godzinywyplaty.core.NamedAmount
 import pl.godzinywyplaty.core.Settings
 import pl.godzinywyplaty.core.Shift
+import pl.godzinywyplaty.widget.MonthWidget
 import java.io.File
 import java.time.YearMonth
 
 /**
  * File-backed Repository. Everything is read once at construction (two small files plus prefs),
  * every write goes to disk before the StateFlow changes, so memory never runs ahead of disk.
+ * The internal constructor takes the stores and a post-write hook directly so JVM tests can
+ * exercise the write paths without an Android Context.
  */
-class Repo(context: Context) : Repository {
+class Repo internal constructor(
+    private val shiftStore: ShiftStore,
+    private val settingsStore: SettingsStore,
+    private val additionsBook: AdditionsBook,
+    private val onWrite: () -> Unit,
+) : Repository {
 
-    private val app = context.applicationContext
-    private val shiftStore = ShiftStore(File(app.filesDir, "shifts.json"))
-    private val settingsStore = SettingsStore(app)
+    constructor(context: Context) : this(
+        ShiftStore(File(context.applicationContext.filesDir, "shifts.json")),
+        SettingsStore(context.applicationContext),
+        AdditionsBook(File(context.applicationContext.filesDir, "additions.json")),
+        { MonthWidget.refresh(context.applicationContext) },
+    ) {
+        // Last construction wins: a recreated activity's Repo is the one the UI writes through.
+        synchronized(Repo::class.java) { instance = this }
+    }
 
     /** Disk truth: live rows plus tombstones. [_shifts] is the tombstone-free view the UI gets. */
     @Volatile private var all: List<Shift> = shiftStore.load()
@@ -29,12 +43,6 @@ class Repo(context: Context) : Repository {
 
     private val _shifts = MutableStateFlow(all.filterNot { it.deleted })
     private val _settings = MutableStateFlow(settingsStore.load())
-    private val additionsBook = AdditionsBook(File(app.filesDir, "additions.json"))
-
-    init {
-        // Last construction wins: a recreated activity's Repo is the one the UI writes through.
-        synchronized(Repo::class.java) { instance = this }
-    }
 
     override val shifts: StateFlow<List<Shift>> = _shifts
     override val settings: StateFlow<Settings> = _settings
@@ -44,8 +52,11 @@ class Repo(context: Context) : Repository {
 
     override fun additionsFor(month: YearMonth): MonthAdditions = additionsBook.forMonth(month)
 
-    override fun saveAdditions(month: YearMonth, additions: MonthAdditions): Boolean =
-        additionsBook.save(month, additions)
+    override fun saveAdditions(month: YearMonth, additions: MonthAdditions): Boolean {
+        val ok = additionsBook.save(month, additions)
+        if (ok) notifyWrite()
+        return ok
+    }
 
     override fun allAdditions(): Map<YearMonth, MonthAdditions> = additionsBook.all()
 
@@ -75,6 +86,7 @@ class Repo(context: Context) : Repository {
         )
         if (settingsStore.save(next)) {
             _settings.value = next
+            notifyWrite()
             true
         } else false
     }
@@ -91,8 +103,14 @@ class Repo(context: Context) : Repository {
         return if (shiftStore.save(sorted)) {
             all = sorted
             _shifts.value = sorted.filterNot { it.deleted }
+            notifyWrite()
             true
         } else false
+    }
+
+    /** Best-effort repaint; a launcher failure must never fail a save that already reached disk. */
+    private fun notifyWrite() {
+        runCatching { onWrite() }
     }
 
     companion object {

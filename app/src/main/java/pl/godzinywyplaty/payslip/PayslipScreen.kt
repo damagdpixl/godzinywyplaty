@@ -76,6 +76,7 @@ fun PayslipScreen(
     onManualEdit: (ParsedPayslip) -> Unit,
     onConfirm: (ParsedPayslip) -> Unit,
     onBack: () -> Unit,
+    calcError: String? = null,
 ) {
     PaperBackground {
         Column(
@@ -96,13 +97,22 @@ fun PayslipScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = Paper.Muted,
             )
+            if (calcError != null) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.home_calc_error, calcError),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Paper.TerraInk,
+                )
+            }
             Spacer(Modifier.height(16.dp))
 
+            val compare = calcError == null
             when (state) {
-                PayslipUiState.Idle -> IdleBody(appResult, onPickPhoto, onManualEdit)
+                PayslipUiState.Idle -> IdleBody(appResult, compare, onPickPhoto, onManualEdit)
                 PayslipUiState.Scanning -> ScanningBody(onManualEdit)
                 is PayslipUiState.Failed -> FailedBody(state.error, onPickPhoto, onManualEdit)
-                is PayslipUiState.Editing -> EditingBody(appResult, state.payslip, onManualEdit, onConfirm)
+                is PayslipUiState.Editing -> EditingBody(appResult, state.payslip, compare, onManualEdit, onConfirm)
             }
 
             Spacer(Modifier.height(14.dp))
@@ -114,6 +124,7 @@ fun PayslipScreen(
 @Composable
 private fun IdleBody(
     app: MonthResult,
+    compare: Boolean,
     onPickPhoto: () -> Unit,
     onManualEdit: (ParsedPayslip) -> Unit,
 ) {
@@ -132,11 +143,13 @@ private fun IdleBody(
             color = Paper.Muted,
         )
         Spacer(Modifier.height(12.dp))
-        Text(
-            text = stringResource(R.string.payslip_compare_with, Money.zl(app.doWyplaty)),
-            style = MaterialTheme.typography.bodySmall,
-            color = Paper.Muted,
-        )
+        if (compare) {
+            Text(
+                text = stringResource(R.string.payslip_compare_with, Money.zl(app.doWyplaty)),
+                style = MaterialTheme.typography.bodySmall,
+                color = Paper.Muted,
+            )
+        }
         Spacer(Modifier.height(14.dp))
         PaperButton(stringResource(R.string.payslip_pick), onPickPhoto)
     }
@@ -204,6 +217,7 @@ private fun FailedBody(
 private fun EditingBody(
     app: MonthResult,
     initial: ParsedPayslip,
+    compare: Boolean,
     onManualEdit: (ParsedPayslip) -> Unit,
     onConfirm: (ParsedPayslip) -> Unit,
 ) {
@@ -253,7 +267,7 @@ private fun EditingBody(
         Spacer(Modifier.height(12.dp))
     }
 
-    if (!draft.isEmpty) {
+    if (!draft.isEmpty && compare) {
         Spacer(Modifier.height(4.dp))
         ComparisonCard(reconciliation)
     }

@@ -1,4 +1,4 @@
-//! `/sync` push/pull integration tests. Needs `DATABASE_URL`; skipped without it,
+//! `/sync` push/pull integration tests. Requires `DATABASE_URL`; fails loudly without it,
 //! like `tests/health.rs`.
 
 use std::collections::BTreeSet;
@@ -29,6 +29,7 @@ fn test_state(pool: PgPool) -> AppState {
             database_url: String::new(),
             jwt_secret: SECRET.to_string(),
             bind: String::new(),
+            trust_proxy: false,
             access_ttl_secs: 900,
             refresh_ttl_secs: 0,
             public_base_url: String::new(),
@@ -45,11 +46,19 @@ fn token(user: Uuid) -> String {
     .unwrap()
 }
 
-async fn setup() -> Option<(PgPool, Router)> {
-    let Ok(url) = std::env::var("DATABASE_URL") else {
-        eprintln!("skipping sync test: DATABASE_URL is not set");
-        return None;
-    };
+/// All database-backed suites require `DATABASE_URL`; failing loudly here is deliberate so a
+/// run without Postgres can never look green while skipping the integration coverage.
+fn database_url() -> String {
+    std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        panic!(
+            "DATABASE_URL is not set: start the test database with `cd server && docker compose up -d db`, \
+             then rerun with `DATABASE_URL=postgres://gw:gw@localhost:5433/gw cargo test` (see server/README.md)"
+        )
+    })
+}
+
+async fn setup() -> (PgPool, Router) {
+    let url = database_url();
     let pool = PgPoolOptions::new()
         .max_connections(4)
         .connect(&url)
@@ -60,7 +69,7 @@ async fn setup() -> Option<(PgPool, Router)> {
         .await
         .expect("run migrations");
     let router = app(test_state(pool.clone()));
-    Some((pool, router))
+    (pool, router)
 }
 
 async fn user(pool: &PgPool) -> Uuid {
@@ -125,9 +134,7 @@ fn sorted(v: &Value) -> Vec<String> {
 
 #[tokio::test]
 async fn push_two_rows_then_pull_from_zero_returns_them() {
-    let Some((pool, router)) = setup().await else {
-        return;
-    };
+    let (pool, router) = setup().await;
     let tok = token(user(&pool).await);
     let now = Utc::now().timestamp_millis();
 
@@ -159,9 +166,7 @@ async fn push_two_rows_then_pull_from_zero_returns_them() {
 
 #[tokio::test]
 async fn unchanged_repush_of_live_shift_is_applied() {
-    let Some((pool, router)) = setup().await else {
-        return;
-    };
+    let (pool, router) = setup().await;
     let tok = token(user(&pool).await);
     let now = Utc::now().timestamp_millis();
 
@@ -192,9 +197,7 @@ async fn unchanged_repush_of_live_shift_is_applied() {
 
 #[tokio::test]
 async fn stale_push_conflicts_and_keeps_existing() {
-    let Some((pool, router)) = setup().await else {
-        return;
-    };
+    let (pool, router) = setup().await;
     let tok = token(user(&pool).await);
     let now = Utc::now().timestamp_millis();
 
@@ -219,9 +222,7 @@ async fn stale_push_conflicts_and_keeps_existing() {
 
 #[tokio::test]
 async fn tie_with_deleted_wins() {
-    let Some((pool, router)) = setup().await else {
-        return;
-    };
+    let (pool, router) = setup().await;
     let tok = token(user(&pool).await);
     let now = Utc::now().timestamp_millis();
 
@@ -254,9 +255,7 @@ async fn tie_with_deleted_wins() {
 
 #[tokio::test]
 async fn other_users_rows_are_invisible() {
-    let Some((pool, router)) = setup().await else {
-        return;
-    };
+    let (pool, router) = setup().await;
     let tok_a = token(user(&pool).await);
     let tok_b = token(user(&pool).await);
     let now = Utc::now().timestamp_millis();
@@ -288,9 +287,7 @@ async fn other_users_rows_are_invisible() {
 
 #[tokio::test]
 async fn cursor_advances_and_second_pull_is_empty() {
-    let Some((pool, router)) = setup().await else {
-        return;
-    };
+    let (pool, router) = setup().await;
     let tok = token(user(&pool).await);
     let now = Utc::now().timestamp_millis();
 
@@ -316,9 +313,7 @@ async fn cursor_advances_and_second_pull_is_empty() {
 
 #[tokio::test]
 async fn invalid_timestamp_rejects_whole_request() {
-    let Some((pool, router)) = setup().await else {
-        return;
-    };
+    let (pool, router) = setup().await;
     let tok = token(user(&pool).await);
     let now = Utc::now().timestamp_millis();
 
@@ -345,9 +340,7 @@ async fn invalid_timestamp_rejects_whole_request() {
 
 #[tokio::test]
 async fn more_than_500_shifts_is_rejected() {
-    let Some((pool, router)) = setup().await else {
-        return;
-    };
+    let (pool, router) = setup().await;
     let tok = token(user(&pool).await);
     let now = Utc::now().timestamp_millis();
     let shifts: Vec<Value> = (0..501)
@@ -361,9 +354,7 @@ async fn more_than_500_shifts_is_rejected() {
 
 #[tokio::test]
 async fn more_than_500_additions_is_rejected() {
-    let Some((pool, router)) = setup().await else {
-        return;
-    };
+    let (pool, router) = setup().await;
     let tok = token(user(&pool).await);
     let now = Utc::now().timestamp_millis();
     let additions: Vec<Value> = (0..501)
@@ -383,9 +374,7 @@ async fn more_than_500_additions_is_rejected() {
 
 #[tokio::test]
 async fn deleted_user_token_is_rejected() {
-    let Some((pool, router)) = setup().await else {
-        return;
-    };
+    let (pool, router) = setup().await;
     let user_id = user(&pool).await;
     let tok = token(user_id);
     let now = Utc::now().timestamp_millis();
@@ -410,10 +399,24 @@ async fn deleted_user_token_is_rejected() {
 }
 
 #[tokio::test]
+async fn malformed_query_is_json_bad_request() {
+    let (pool, router) = setup().await;
+    let tok = token(user(&pool).await);
+    let req = Request::builder()
+        .method("GET")
+        .uri("/sync?since=abc")
+        .header(header::AUTHORIZATION, format!("Bearer {tok}"))
+        .body(Body::empty())
+        .unwrap();
+    let (status, body) = send(&router, req).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "bad_request");
+    assert!(body["message"].as_str().is_some_and(|m| !m.is_empty()));
+}
+
+#[tokio::test]
 async fn pull_pages_at_500_rows_and_cursor_continues() {
-    let Some((pool, router)) = setup().await else {
-        return;
-    };
+    let (pool, router) = setup().await;
     let tok = token(user(&pool).await);
     let now = Utc::now().timestamp_millis();
 
@@ -448,9 +451,7 @@ async fn pull_pages_at_500_rows_and_cursor_continues() {
 
 #[tokio::test]
 async fn settings_and_additions_last_write_wins() {
-    let Some((pool, router)) = setup().await else {
-        return;
-    };
+    let (pool, router) = setup().await;
     let tok = token(user(&pool).await);
     let now = Utc::now().timestamp_millis();
 
@@ -499,9 +500,7 @@ async fn settings_and_additions_last_write_wins() {
 
 #[tokio::test]
 async fn push_then_pull_from_zero_includes_row_and_next_matches_snapshot_max() {
-    let Some((pool, router)) = setup().await else {
-        return;
-    };
+    let (pool, router) = setup().await;
     let user_id = user(&pool).await;
     let tok = token(user_id);
     let now = Utc::now().timestamp_millis();
@@ -557,9 +556,7 @@ async fn push_then_pull_from_zero_includes_row_and_next_matches_snapshot_max() {
 /// a pull can observe its higher seq and advance `next` past the uncommitted lower row.
 #[tokio::test]
 async fn push_waits_for_inflight_push_lock_and_pull_sees_both_rows() {
-    let Some((pool, router)) = setup().await else {
-        return;
-    };
+    let (pool, router) = setup().await;
     let user_id = user(&pool).await;
     let tok = token(user_id);
     let now = Utc::now().timestamp_millis();
@@ -618,9 +615,7 @@ async fn push_waits_for_inflight_push_lock_and_pull_sees_both_rows() {
 
 #[tokio::test]
 async fn pull_waits_for_inflight_push_lock_and_delivers_committed_row() {
-    let Some((pool, router)) = setup().await else {
-        return;
-    };
+    let (pool, router) = setup().await;
     let user_id = user(&pool).await;
     let tok = token(user_id);
     let now = Utc::now().timestamp_millis();
@@ -684,9 +679,7 @@ async fn pull_waits_for_inflight_push_lock_and_delivers_committed_row() {
 
 #[tokio::test]
 async fn incremental_pulls_with_interleaved_pushes_never_miss_rows() {
-    let Some((pool, router)) = setup().await else {
-        return;
-    };
+    let (pool, router) = setup().await;
     let user_id = user(&pool).await;
     let tok = token(user_id);
     let now = Utc::now().timestamp_millis();

@@ -244,7 +244,8 @@ class AuthClientTest {
         assertTrue(auth.login("a@b.pl", "password1234", "Pixel").isFailure)
         assertTrue(runCatching { auth.call("GET", "/me") }.isSuccess)
         assertFalse("a1" in bearers)
-        assertEquals(AuthState.SignedOut, auth.state().value)
+        val settled = withTimeout(5_000) { auth.state().first { it != AuthState.Loading } }
+        assertEquals(AuthState.SignedOut, settled)
     }
 
     @Test
@@ -305,5 +306,43 @@ class AuthClientTest {
         assertEquals(AuthState.SignedIn("a@b.pl"), state)
         assertTrue(store.loadThreads.isNotEmpty())
         assertTrue(store.loadThreads.single() != Thread.currentThread().name)
+    }
+
+    @Test
+    fun startsLoadingThenSettlesSignedInFromStoredTokens() = runBlocking {
+        val release = CountDownLatch(1)
+        val store = object : TokenStorage {
+            override fun load(): Tokens? {
+                release.await(5, TimeUnit.SECONDS)
+                return Tokens("r0", "a@b.pl")
+            }
+            override fun save(tokens: Tokens) {}
+            override fun clear() {}
+        }
+        val auth = authOn(Wire { _, _, _, _ -> HttpResult(200, "{}") }, store)
+
+        assertEquals(AuthState.Loading, auth.state().value)
+        release.countDown()
+        val settled = withTimeout(5_000) { auth.state().first { it != AuthState.Loading } }
+        assertEquals(AuthState.SignedIn("a@b.pl"), settled)
+    }
+
+    @Test
+    fun startsLoadingThenSettlesSignedOutWithoutStoredTokens() = runBlocking {
+        val release = CountDownLatch(1)
+        val store = object : TokenStorage {
+            override fun load(): Tokens? {
+                release.await(5, TimeUnit.SECONDS)
+                return null
+            }
+            override fun save(tokens: Tokens) {}
+            override fun clear() {}
+        }
+        val auth = authOn(Wire { _, _, _, _ -> HttpResult(200, "{}") }, store)
+
+        assertEquals(AuthState.Loading, auth.state().value)
+        release.countDown()
+        val settled = withTimeout(5_000) { auth.state().first { it != AuthState.Loading } }
+        assertEquals(AuthState.SignedOut, settled)
     }
 }

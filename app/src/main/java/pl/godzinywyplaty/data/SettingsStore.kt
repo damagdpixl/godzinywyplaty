@@ -1,10 +1,36 @@
 package pl.godzinywyplaty.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import pl.godzinywyplaty.core.Settings
 import java.time.LocalDate
+
+/** The SharedPreferences file and payload key, shared with the pre-super.onCreate theme read. */
+internal const val SETTINGS_PREFS = "godziny_settings"
+internal const val SETTINGS_PAYLOAD_KEY = "settings_v1"
+internal const val SETTINGS_STAMP_KEY = "settings_updated_v1"
+
+/** The two prefs keys the store owns, abstracted so JVM tests can exercise load/save. */
+internal interface SettingsPrefs {
+    fun payload(): String?
+    fun stamp(): Long
+    /** Persist the one-time sync stamp for a pre-sync payload (async is fine). */
+    fun seedStamp(stamp: Long)
+    /** One atomic write of both keys; true when the commit reached disk. */
+    fun write(payload: String, stamp: Long): Boolean
+}
+
+private class AndroidSettingsPrefs(private val prefs: SharedPreferences) : SettingsPrefs {
+    override fun payload(): String? = prefs.getString(SETTINGS_PAYLOAD_KEY, null)
+    override fun stamp(): Long = prefs.getLong(SETTINGS_STAMP_KEY, 0)
+    override fun seedStamp(stamp: Long) {
+        prefs.edit().putLong(SETTINGS_STAMP_KEY, stamp).apply()
+    }
+    override fun write(payload: String, stamp: Long): Boolean =
+        prefs.edit().putString(SETTINGS_PAYLOAD_KEY, payload).putLong(SETTINGS_STAMP_KEY, stamp).commit()
+}
 
 /**
  * Preferences "godziny_settings": the payload under settings_v1, its sync stamp beside it under
@@ -12,32 +38,29 @@ import java.time.LocalDate
  * Unknown keys are ignored and missing ones fall back to Settings() defaults,
  * so older and newer builds can read each other's file.
  */
-class SettingsStore(context: Context) {
+class SettingsStore internal constructor(private val prefs: SettingsPrefs) {
 
-    private val prefs = context.applicationContext
-        .getSharedPreferences("godziny_settings", Context.MODE_PRIVATE)
+    constructor(context: Context) : this(
+        AndroidSettingsPrefs(
+            context.applicationContext.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
+        )
+    )
 
     fun load(): Settings {
-        val o = prefs.getString(KEY, null)
+        val o = prefs.payload()
             ?.let { runCatching { JSONObject(it) }.getOrNull() }
             ?: return Settings()
-        var stamp = prefs.getLong(STAMP, 0)
+        var stamp = prefs.stamp()
         if (stamp == 0L) {
             // A blob from a pre-sync build has no stamp; the stored payload is the current edit.
             stamp = System.currentTimeMillis()
-            prefs.edit().putLong(STAMP, stamp).apply()
+            prefs.seedStamp(stamp)
         }
         return o.toSettings().copy(updatedAt = stamp)
     }
 
     /** true when the prefs write reached disk (commit, not apply). */
-    fun save(s: Settings): Boolean =
-        prefs.edit().putString(KEY, s.toJson().toString()).putLong(STAMP, s.updatedAt).commit()
-
-    private companion object {
-        const val KEY = "settings_v1"
-        const val STAMP = "settings_updated_v1"
-    }
+    fun save(s: Settings): Boolean = prefs.write(s.toJson().toString(), s.updatedAt)
 }
 
 /** The settings payload exactly as stored and sent to /sync; [Settings.updatedAt] is not part of it. */

@@ -27,6 +27,8 @@ conflict tiebreaker, never an ordering key.
 {"applied": ["<shift id>", …], "conflicts": ["<shift id>", …], "serverTime": 1765000000123}
 ```
 Rules:
+- Every error is `{"error": "<code>", "message": "<human text>"}`. Malformed JSON, a wrong field
+  type, missing/wrong `Content-Type` or a non-integer `since` on pull is `400 bad_request`.
 - Reject the whole request with `400 too_many_shifts` when `shifts` has more than 500 rows.
 - Reject the whole request with `400 too_many_additions` when `additions` has more than 500 rows.
 - Reject the whole request with `400 invalid_timestamp` if any `updatedAt` is more than 5 minutes in the
@@ -40,7 +42,8 @@ Rules:
 
 ## Pull
 
-`GET /sync?since=<server_seq>` (0 for a full pull)
+`GET /sync?since=<server_seq>` (0 for a full pull; `since` must be an integer, a bad value is
+`400 bad_request`)
 ```json
 {"serverTime": 1765000000123, "next": 418,
  "shifts": [ …full rows including deleted:true… ],

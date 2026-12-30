@@ -27,8 +27,14 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       BIND: 0.0.0.0:8081
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}
+      # Owner infra hardening: keep this 0 while the port below is published directly on the LAN
+      # (per-IP limits then key on the TCP peer and ignore spoofable X-Forwarded-For). After binding
+      # the port to 127.0.0.1 and putting Caddy/a trusted proxy in front, set GW_TRUST_PROXY=1.
+      GW_TRUST_PROXY: ${GW_TRUST_PROXY:-0}
     ports:
       # 8080/8081 are taken on the host (dynastypos / dynasty-core-api).
+      # OWNER INFRA: hardening is to publish 127.0.0.1:8090:8081 and reverse-proxy via Caddy
+      # instead of exposing the app directly on 192.168.0.109; see server/README.md.
       - "192.168.0.109:8090:8081"
     depends_on:
       db:

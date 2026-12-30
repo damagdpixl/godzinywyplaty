@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -40,6 +41,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import pl.godzinywyplaty.R
 import pl.godzinywyplaty.ui.theme.LocalReduceMotion
 import pl.godzinywyplaty.ui.theme.Paper
 import java.util.Locale
@@ -177,7 +179,7 @@ fun WheelTimePicker(
                         Wheel(
                             state = hourState,
                             count = 24,
-                            name = "Godzina",
+                            name = stringResource(R.string.time_hours),
                             selected = hour,
                             enabled = enabled,
                             onStep = { bump(it * 60) },
@@ -193,7 +195,7 @@ fun WheelTimePicker(
                         Wheel(
                             state = minuteState,
                             count = 60,
-                            name = "Minuty",
+                            name = stringResource(R.string.time_minutes),
                             selected = minute,
                             enabled = enabled,
                             onStep = { bump(it) },

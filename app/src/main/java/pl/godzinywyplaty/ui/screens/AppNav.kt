@@ -54,6 +54,7 @@ import pl.godzinywyplaty.core.MonthAdditions
 import pl.godzinywyplaty.core.MonthResult
 import pl.godzinywyplaty.core.Settings
 import pl.godzinywyplaty.core.Shift
+import pl.godzinywyplaty.data.SettingsEdit
 import pl.godzinywyplaty.payslip.OcrResult
 import pl.godzinywyplaty.payslip.ParsedPayslip
 import pl.godzinywyplaty.payslip.PayslipOcr
@@ -104,7 +105,7 @@ fun AppNav(
     additions: MonthAdditions,
     onAddShift: (Shift) -> Unit,
     onAddShifts: (List<Shift>) -> Unit,
-    onSaveSettings: (Settings) -> Unit,
+    onSaveSettings: (SettingsEdit) -> Unit,
     onDeleteShift: (String) -> Unit,
 ) {
     var route by rememberSaveable { mutableStateOf(Route.Home) }
@@ -190,6 +191,7 @@ fun AppNav(
                         monthLabel = monthTitle,
                         result = result,
                         shifts = monthShifts.filter { !it.planned },
+                        calcError = calcError,
                         onBack = { route = Route.Home },
                         onEditShift = { openAdd(it, it.date, Route.Month) },
                         onOpenPayslip = {
@@ -232,6 +234,7 @@ fun AppNav(
                     Route.Payslip -> PayslipScreen(
                         appResult = result,
                         state = payslipState,
+                        calcError = calcError,
                         onPickPhoto = {
                             pickPhoto.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)

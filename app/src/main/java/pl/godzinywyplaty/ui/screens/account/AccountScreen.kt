@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,11 +66,26 @@ import java.util.Locale
 
 private enum class ResetStep { None, Email, Code }
 
-private sealed interface SyncUi {
+/** Sync banner state; survives rotation through [encodeSyncUi] / [decodeSyncUi]. */
+internal sealed interface SyncUi {
     data object Idle : SyncUi
     data object Running : SyncUi
     data class Done(val at: Long) : SyncUi
     data class Failed(val offline: Boolean) : SyncUi
+}
+
+/** A run in flight is cancelled on rotation, so it restores as [SyncUi.Idle] instead of a phantom run. */
+internal fun encodeSyncUi(sync: SyncUi): String = when (sync) {
+    SyncUi.Idle, SyncUi.Running -> "idle"
+    is SyncUi.Done -> "done:${sync.at}"
+    is SyncUi.Failed -> if (sync.offline) "failed:offline" else "failed:online"
+}
+
+internal fun decodeSyncUi(raw: String): SyncUi = when {
+    raw.startsWith("done:") -> raw.removePrefix("done:").toLongOrNull()?.let { SyncUi.Done(it) } ?: SyncUi.Idle
+    raw == "failed:offline" -> SyncUi.Failed(offline = true)
+    raw == "failed:online" -> SyncUi.Failed(offline = false)
+    else -> SyncUi.Idle
 }
 
 /** Single account screen: login, register, verification, password reset, sync and delete. */
@@ -84,17 +100,24 @@ fun AccountScreen(shifts: List<Shift>, onBack: () -> Unit) {
     var email by rememberSaveable { mutableStateOf("") }
     // never rememberSaveable: saved instance state is written to disk
     var password by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
+    // never rememberSaveable: saved instance state is written to disk
     var newPassword by remember { mutableStateOf("") }
     var resetStep by rememberSaveable { mutableStateOf(ResetStep.None) }
     // shortcut: register() does not sign in, so the verification step is local state; after a
     // relaunch mid-verification the screen falls back to the login form (the server still holds the account).
     var pendingEmail by rememberSaveable { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<Int?>(null) }
-    var info by remember { mutableStateOf<Int?>(null) }
+    var error by rememberSaveable { mutableStateOf<Int?>(null) }
+    var info by rememberSaveable { mutableStateOf<Int?>(null) }
+    // remember only: a rotation cancels the in-flight request, so a saved `true` would stick forever.
     var busy by remember { mutableStateOf(false) }
-    var deleteOpen by remember { mutableStateOf(false) }
-    var sync by remember { mutableStateOf<SyncUi>(SyncUi.Idle) }
+    var deleteOpen by rememberSaveable { mutableStateOf(false) }
+    var sync by rememberSaveable(
+        stateSaver = Saver<SyncUi, String>(
+            save = { encodeSyncUi(it) },
+            restore = { decodeSyncUi(it) },
+        ),
+    ) { mutableStateOf<SyncUi>(SyncUi.Idle) }
 
     fun runAuth(
         fallback: Int,
@@ -231,6 +254,10 @@ fun AccountScreen(shifts: List<Shift>, onBack: () -> Unit) {
         // a restored pending flag must never hide an active session
         val pending = pendingEmail.takeIf { signed == null }
         when {
+            auth is AuthState.Loading -> SectionCard(eyebrow = stringResource(R.string.acct_sec)) {
+                Text(stringResource(R.string.acct_loading), style = MetaStyle, color = muted)
+            }
+
             pending != null -> PendingVerification(
                 email = pending,
                 code = code,
@@ -607,14 +634,18 @@ internal suspend fun outcome(block: suspend () -> Any?): Throwable? = try {
 }
 
 /** shortcut: wire codes come from the auth contract; extend when the server adds more. */
-internal fun errorRes(e: Throwable, fallback: Int, offline: Int): Int = when ((e as? AuthException)?.code) {
-    "io_error", "network_error" -> offline
-    "rate_limited", "too_many_attempts" -> R.string.acct_err_rate
-    "http_404", "server_error" -> R.string.acct_err_offline
-    "invalid_credentials" -> R.string.acct_err_login
-    "not_verified" -> R.string.acct_err_not_verified
-    "token_invalid", "token_expired", "invalid_token", "invalid_code", "code_expired" -> R.string.acct_err_link
-    "weak_password", "password_too_short", "invalid_password" -> R.string.acct_err_password
-    "email_invalid" -> R.string.acct_err_email
-    else -> fallback
+internal fun errorRes(e: Throwable, fallback: Int, offline: Int): Int {
+    val code = (e as? AuthException)?.code
+    return when (code) {
+        "io_error", "network_error" -> offline
+        "rate_limited", "too_many_attempts" -> R.string.acct_err_rate
+        "http_404", "server_error" -> R.string.acct_err_server
+        "invalid_credentials" -> R.string.acct_err_login
+        "not_verified" -> R.string.acct_err_not_verified
+        "token_invalid", "invalid_token", "invalid_code" -> R.string.acct_err_code
+        "token_expired", "code_expired" -> R.string.acct_err_link
+        "weak_password", "password_too_short", "invalid_password" -> R.string.acct_err_password
+        "email_invalid", "invalid_email" -> R.string.acct_err_email
+        else -> if (code != null && code.startsWith("http_5")) R.string.acct_err_server else fallback
+    }
 }

@@ -6,7 +6,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,8 +37,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -120,6 +120,12 @@ fun SwipeToAddRow(
                 .background(Paper.Paper)
                 .border(Paper.border, Paper.Border, shape)
                 .onSizeChanged { width = it.width }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    enabled = enabled,
+                    role = Role.Button,
+                ) { commit() }
                 .pointerInput(enabled, threshold) {
                     if (!enabled) return@pointerInput
                     detectHorizontalDragGestures(
@@ -131,9 +137,7 @@ fun SwipeToAddRow(
                     }
                 }
                 .semantics {
-                    role = Role.Button
                     contentDescription = "$title. $subtitle. $actionLabel"
-                    onClick(label = actionLabel) { commit(); true }
                 }
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,

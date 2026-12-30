@@ -1,7 +1,10 @@
 package pl.godzinywyplaty
 
+import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,8 +20,15 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import org.json.JSONObject
 import pl.godzinywyplaty.core.MonthAdditions
 import pl.godzinywyplaty.data.Repo
+import pl.godzinywyplaty.data.SETTINGS_PAYLOAD_KEY
+import pl.godzinywyplaty.data.SETTINGS_PREFS
+import pl.godzinywyplaty.data.SettingsWriter
 import pl.godzinywyplaty.notify.Reminder
 import pl.godzinywyplaty.ui.screens.AppNav
 import pl.godzinywyplaty.ui.theme.DarkPaper
@@ -32,6 +42,13 @@ import java.time.YearMonth
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // values-night follows the system uiMode only; apply the stored override theme before
+        // the window exists so an in-app dark/light choice does not flash the opposite background.
+        val payload = runCatching {
+            getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).getString(SETTINGS_PAYLOAD_KEY, null)
+        }.getOrNull()
+        val coldDark = resolveDark(storedThemeMode(payload), nightMode())
+        setTheme(if (coldDark) R.style.Theme_App_Dark else R.style.Theme_App_Light)
         super.onCreate(savedInstanceState)
         val repo = Repo.get(applicationContext)
         AppLocale.apply(this, repo.settings.value.appLanguage)
@@ -42,9 +59,9 @@ class MainActivity : ComponentActivity() {
         }
 
         // Seed the palette before the first frame: a dark cold start must not flash light.
-        val coldDark = resolveDark(repo.settings.value.themeMode, nightMode())
         Paper.applyPalette(if (coldDark) DarkPaper else LightPaper)
         applySystemBars(coldDark)
+        val writer = settingsWriter(repo, applicationContext)
 
         setContent {
             val shifts by repo.shifts.collectAsState()
@@ -79,22 +96,13 @@ class MainActivity : ComponentActivity() {
                             additions = additions,
                             onAddShift = repo::saveShift,
                             onAddShifts = { repo.saveShifts(it) },
-                            onSaveSettings = { s ->
-                                repo.saveSettings(s)
-                                AppLocale.apply(this@MainActivity, s.appLanguage)
-                            },
+                            onSaveSettings = writer::submit,
                             onDeleteShift = repo::deleteShift,
                         )
                     }
                 }
             }
         }
-    }
-
-    private fun resolveDark(mode: String, systemDark: Boolean): Boolean = when (mode) {
-        "dark" -> true
-        "light" -> false
-        else -> systemDark
     }
 
     private fun nightMode(): Boolean =
@@ -110,4 +118,36 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = !dark
         }
     }
+
+    private companion object {
+        @Volatile
+        private var writer: SettingsWriter? = null
+
+        /** One process-wide writer, so fsync writes stay ordered across rotations and off Main. */
+        fun settingsWriter(repo: Repo, app: Context): SettingsWriter =
+            writer ?: synchronized(this) {
+                writer ?: SettingsWriter(
+                    initial = repo.settings.value,
+                    scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+                    save = repo::saveSettings,
+                    current = { repo.settings.value },
+                    onSaved = { s ->
+                        // LocaleManager must run on Main, and only after the write reached disk.
+                        Handler(Looper.getMainLooper()).post { AppLocale.apply(app, s.appLanguage) }
+                    },
+                ).also { writer = it }
+            }
+    }
 }
+
+/** Dark mode for a stored themeMode against the system uiMode; "auto"/unknown follow the system. */
+internal fun resolveDark(mode: String, systemDark: Boolean): Boolean = when (mode) {
+    "dark" -> true
+    "light" -> false
+    else -> systemDark
+}
+
+/** Reads themeMode straight from the stored payload; safe before super.onCreate (no full decode). */
+internal fun storedThemeMode(payload: String?): String =
+    runCatching { payload?.let { JSONObject(it).optString("themeMode", "auto") } }.getOrNull()
+        ?.takeIf { it.isNotEmpty() } ?: "auto"

@@ -12,7 +12,8 @@ ExecStart=/usr/local/bin/gw-server
 Restart=always
 RestartSec=2
 
-# Hardening: binary is static, listens on 8081, needs no privileges or writes.
+# Hardening: binary is static, listens on 127.0.0.1:8081 behind Caddy (GW_TRUST_PROXY=1), needs
+# no privileges or writes.
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

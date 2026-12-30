@@ -52,6 +52,14 @@
     <string name="badge_saturday">sobota</string>
     <string name="badge_overtime">nadgodziny</string>
     <string name="badge_planned">planowana</string>
+    <string name="month_line_wage">Wynagrodzenie zasadnicze</string>
+    <string name="month_line_saturday">Dodatek DWS (sobota)</string>
+    <string name="month_line_overtime">Wyn. godziny nadliczbowe</string>
+    <string name="month_line_night">Wyn. godziny nocne</string>
+    <string name="month_line_overtime_bonus">Dodatek nadliczbowe 50 %</string>
+    <string name="month_line_overtime_bonus_mixed">Dodatek nadliczbowe</string>
+    <string name="month_line_sunday">Dodatek niedzielny</string>
+    <string name="month_line_holiday">Dodatek świąteczny</string>
 
     <!-- Add / edit shift -->
     <string name="add_eyebrow">Zmiana</string>
@@ -120,6 +128,8 @@
     <string name="set_err_percent">Podaj procent od 0 do 100</string>
     <string name="set_err_minutes">Podaj liczbę minut od 0 do 480</string>
     <string name="set_err_time">Godzina w formacie 22:00</string>
+    <string name="set_switch_on">włączone</string>
+    <string name="set_switch_off">wyłączone</string>
 
     <!-- Arrays -->
     <string-array name="month_locative">
@@ -195,6 +205,7 @@
     <!-- Account -->
     <string name="acct_sec">Konto</string>
     <string name="acct_title">Konto</string>
+    <string name="acct_loading">Ładowanie…</string>
     <string name="acct_set_line">Zmiany są zapisane tylko na tym telefonie. Jeśli go zgubisz, nie da się ich odzyskać.</string>
     <string name="acct_manage">Zarządzaj kontem</string>
     <string name="acct_email">E-mail</string>
@@ -238,6 +249,8 @@
     <string name="acct_err_offline">Brak internetu. Zmiany nadal zapisują się na telefonie — spróbuj później.</string>
     <string name="acct_err_rate">Za dużo prób. Odczekaj 15 minut.</string>
     <string name="acct_err_link">Ten link już nie działa. Wyślij nowy.</string>
+    <string name="acct_err_code">Kod jest nieprawidłowy. Sprawdź 6 cyfr z wiadomości.</string>
+    <string name="acct_err_server">Nie udało się połączyć z serwerem. Spróbuj później.</string>
     <string name="acct_err_password">Hasło musi mieć co najmniej 10 znaków.</string>
     <string name="acct_err_email">Podaj adres e-mail.</string>
     <string name="acct_privacy">Na serwerze jest tylko e-mail i Twoje zmiany. Zdjęć wypłat nigdzie nie wysyłamy.</string>

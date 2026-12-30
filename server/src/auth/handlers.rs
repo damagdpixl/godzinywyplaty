@@ -19,7 +19,11 @@ use serde_json::json;
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
-use crate::{error::ApiError, state::AppState};
+use crate::{
+    error::ApiError,
+    extract::{client_ip, ApiJson, PeerAddr},
+    state::AppState,
+};
 
 use super::{
     ratelimit::{self, Rule},
@@ -29,6 +33,7 @@ use super::{
 const LOGIN_MAX: i64 = 5;
 const LOGIN_WINDOW_SECS: i64 = 15 * 60;
 const RESET_MAX: i64 = 3;
+const RESET_IP_MAX: i64 = 10;
 const RESET_WINDOW_SECS: i64 = 60 * 60;
 const REGISTER_MAX: i64 = 10;
 const REGISTER_WINDOW_SECS: i64 = 60 * 60;
@@ -91,14 +96,18 @@ struct CodeRow {
 
 pub async fn register(
     State(state): State<AppState>,
+    PeerAddr(peer): PeerAddr,
     headers: HeaderMap,
-    Json(body): Json<RegisterBody>,
+    ApiJson(body): ApiJson<RegisterBody>,
 ) -> Result<impl IntoResponse, ApiError> {
     let email = normalize_email(&body.email);
-    if !valid_email(&email) || !valid_password(&body.password) {
+    if !valid_email(&email) {
+        return Err(ApiError::InvalidEmail);
+    }
+    if !valid_password(&body.password) {
         return Err(ApiError::WeakPassword);
     }
-    let ip = ratelimit::ip_key(&client_ip(&headers));
+    let ip = ratelimit::ip_key(&client_ip(peer, &headers, state.cfg.trust_proxy));
     let allowed = ratelimit::allow(
         &state.pool,
         &[Rule {
@@ -178,7 +187,7 @@ pub async fn register(
 
 pub async fn verify(
     State(state): State<AppState>,
-    Json(body): Json<VerifyBody>,
+    ApiJson(body): ApiJson<VerifyBody>,
 ) -> Result<impl IntoResponse, ApiError> {
     let (email, code) = parse_code_token(&body.token)?;
     let user: Option<(Uuid,)> =
@@ -239,15 +248,16 @@ pub async fn verify(
 
 pub async fn login(
     State(state): State<AppState>,
+    PeerAddr(peer): PeerAddr,
     headers: HeaderMap,
-    Json(body): Json<LoginBody>,
+    ApiJson(body): ApiJson<LoginBody>,
 ) -> Result<impl IntoResponse, ApiError> {
     let email = normalize_email(&body.email);
     let allowed = ratelimit::allow(
         &state.pool,
         &[
             Rule {
-                key: ratelimit::ip_key(&client_ip(&headers)),
+                key: ratelimit::ip_key(&client_ip(peer, &headers, state.cfg.trust_proxy)),
                 max: LOGIN_MAX,
                 window_secs: LOGIN_WINDOW_SECS,
             },
@@ -302,7 +312,7 @@ pub async fn login(
 
 pub async fn refresh(
     State(state): State<AppState>,
-    Json(body): Json<RefreshBody>,
+    ApiJson(body): ApiJson<RefreshBody>,
 ) -> Result<impl IntoResponse, ApiError> {
     let Some(hash) = tokens::refresh_hash(&body.refresh) else {
         return Err(ApiError::TokenInvalid);
@@ -373,7 +383,7 @@ pub async fn refresh(
 
 pub async fn logout(
     State(state): State<AppState>,
-    Json(body): Json<RefreshBody>,
+    ApiJson(body): ApiJson<RefreshBody>,
 ) -> Result<impl IntoResponse, ApiError> {
     if let Some(hash) = tokens::refresh_hash(&body.refresh) {
         sqlx::query(
@@ -390,55 +400,65 @@ pub async fn logout(
 
 pub async fn reset_request(
     State(state): State<AppState>,
-    Json(body): Json<ResetRequestBody>,
+    PeerAddr(peer): PeerAddr,
+    headers: HeaderMap,
+    ApiJson(body): ApiJson<ResetRequestBody>,
 ) -> Result<impl IntoResponse, ApiError> {
     let email = normalize_email(&body.email);
+    if !valid_email(&email) {
+        return Err(ApiError::InvalidEmail);
+    }
     let allowed = ratelimit::allow(
         &state.pool,
-        &[Rule {
-            key: ratelimit::email_key(&email),
-            max: RESET_MAX,
-            window_secs: RESET_WINDOW_SECS,
-        }],
+        &[
+            Rule {
+                key: ratelimit::email_key(&email),
+                max: RESET_MAX,
+                window_secs: RESET_WINDOW_SECS,
+            },
+            Rule {
+                key: ratelimit::ip_key(&client_ip(peer, &headers, state.cfg.trust_proxy)),
+                max: RESET_IP_MAX,
+                window_secs: RESET_WINDOW_SECS,
+            },
+        ],
     )
     .await?;
     if !allowed {
         return Err(ApiError::RateLimited);
     }
 
-    if valid_email(&email) {
-        let user: Option<(Uuid,)> =
-            sqlx::query_as("select id from users where email = $1 and deleted_at is null")
-                .bind(&email)
-                .fetch_optional(&state.pool)
-                .await?;
-        if let Some((user_id,)) = user {
-            let code = tokens::new_code();
-            sqlx::query(
-                "update email_tokens set used_at = now()
-                 where user_id = $1 and kind = 'reset' and used_at is null",
-            )
-            .bind(user_id)
-            .execute(&state.pool)
+    let user: Option<(Uuid,)> =
+        sqlx::query_as("select id from users where email = $1 and deleted_at is null")
+            .bind(&email)
+            .fetch_optional(&state.pool)
             .await?;
-            sqlx::query(
-                "insert into email_tokens (user_id, kind, code_hash, expires_at)
-                 values ($1, 'reset', $2, clock_timestamp() + interval '1 minute' * $3)",
-            )
-            .bind(user_id)
-            .bind(tokens::code_hash(user_id, &code))
-            .bind(tokens::CODE_TTL_MINUTES)
-            .execute(&state.pool)
-            .await?;
-            dev_mail(&email, "reset", &code);
-        }
+    if let Some((user_id,)) = user {
+        let code = tokens::new_code();
+        sqlx::query(
+            "update email_tokens set used_at = now()
+             where user_id = $1 and kind = 'reset' and used_at is null",
+        )
+        .bind(user_id)
+        .execute(&state.pool)
+        .await?;
+        sqlx::query(
+            "insert into email_tokens (user_id, kind, code_hash, expires_at)
+             values ($1, 'reset', $2, clock_timestamp() + interval '1 minute' * $3)",
+        )
+        .bind(user_id)
+        .bind(tokens::code_hash(user_id, &code))
+        .bind(tokens::CODE_TTL_MINUTES)
+        .execute(&state.pool)
+        .await?;
+        dev_mail(&email, "reset", &code);
     }
     Ok((StatusCode::ACCEPTED, Json(json!({ "status": "sent" }))))
 }
 
 pub async fn reset_confirm(
     State(state): State<AppState>,
-    Json(body): Json<ResetConfirmBody>,
+    ApiJson(body): ApiJson<ResetConfirmBody>,
 ) -> Result<impl IntoResponse, ApiError> {
     if !valid_password(&body.password) {
         return Err(ApiError::WeakPassword);
@@ -628,9 +648,46 @@ fn valid_password(password: &str) -> bool {
     password.chars().count() >= PASSWORD_MIN_CHARS && password.len() <= PASSWORD_MAX_BYTES
 }
 
-/// The contract has no `invalid_email` code; `weak_password` is its only 400 for bad form input.
+/// Syntactically valid address: one `@`, non-empty local/domain, no whitespace or control
+/// characters, an ASCII local part, and a dotted domain whose labels are non-empty and do not
+/// start/end with `-`. Domain labels may contain non-ASCII Unicode letters so existing IDN
+/// addresses (e.g. `user@пример.рф`) can still reset their password; the local part stays ASCII.
+/// This rejects `a@b`, `@@`, `nope` before they reach `users` or rate-limit keys. Possession of
+/// the mailbox is still proven separately by the verification code.
 fn valid_email(email: &str) -> bool {
-    email.len() >= 3 && email.len() <= 254 && email.contains('@')
+    if email.is_empty() || email.len() > 254 {
+        return false;
+    }
+    if email.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+    let Some((local, domain)) = email.split_once('@') else {
+        return false;
+    };
+    if local.is_empty() || local.len() > 64 || domain.is_empty() || domain.contains('@') {
+        return false;
+    }
+    if !local
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'%' | b'+' | b'-'))
+    {
+        return false;
+    }
+    if local.starts_with('.') || local.ends_with('.') || local.contains("..") {
+        return false;
+    }
+    if !domain.contains('.') {
+        return false;
+    }
+    domain.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || (!c.is_ascii() && c.is_alphabetic()))
+    })
 }
 
 fn normalize_email(email: &str) -> String {
@@ -644,20 +701,6 @@ fn parse_code_token(token: &str) -> Result<(&str, &str), ApiError> {
         return Err(ApiError::TokenInvalid);
     }
     Ok((email, code))
-}
-
-/// Rightmost `X-Forwarded-For` hop is the one our proxy appended.
-/// shortcut: no `ConnectInfo` (app() serves plain `axum::serve`), so a deployment without a proxy
-/// puts every client in the `local` bucket; upgrade to ConnectInfo if that ever ships.
-fn client_ip(headers: &HeaderMap) -> String {
-    headers
-        .get("x-forwarded-for")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(',').next_back())
-        .map(str::trim)
-        .filter(|ip| !ip.is_empty())
-        .unwrap_or("local")
-        .to_string()
 }
 
 /// shortcut: stdout mailer; swap for a provider before any non-dev deployment.
@@ -703,4 +746,78 @@ pub async fn delete_account(
         .await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_email;
+
+    #[test]
+    fn valid_email_accepts_normal_addresses() {
+        for email in [
+            "anna@example.com",
+            "user+tag@sub.example.co.uk",
+            "first.last_1@example-domain.pl",
+            "a%b@example.org",
+        ] {
+            assert!(valid_email(email), "expected valid: {email}");
+        }
+    }
+
+    #[test]
+    fn valid_email_rejects_malformed_addresses() {
+        for email in [
+            "",
+            "a@b",
+            "@@",
+            "nope",
+            "a b@example.com",
+            "a@example.com ",
+            "@example.com",
+            "user@",
+            "user@@example.com",
+            "a@b..pl",
+            "a@.example.com",
+            "a@example.com.",
+            "a@-example.com",
+            "a@example-.com",
+            "a@exa mple.com",
+            ".user@example.com",
+            "user.@example.com",
+            "us..er@example.com",
+        ] {
+            assert!(!valid_email(email), "expected invalid: {email:?}");
+        }
+    }
+
+    #[test]
+    fn valid_email_accepts_idn_domain_labels() {
+        for email in [
+            "user@пример.рф",
+            "anna@münchen.de",
+            "jan@żółć.pl",
+            "a@sub.пример.рф",
+        ] {
+            assert!(valid_email(email), "expected valid IDN: {email}");
+        }
+        // The local part stays ASCII; emoji and punctuation are not letters.
+        for email in [
+            "иван@example.com",
+            "a@exa😀mple.com",
+            "a@пример..рф",
+            "a@-пример.рф",
+            "a@пример-.рф",
+        ] {
+            assert!(!valid_email(email), "expected invalid: {email:?}");
+        }
+    }
+
+    #[test]
+    fn valid_email_length_bounds() {
+        let local64 = "a".repeat(64);
+        let domain = format!("{}.com", "b".repeat(63));
+        assert!(valid_email(&format!("{local64}@{domain}")));
+        assert!(!valid_email(&format!("{}@{domain}", "a".repeat(65))));
+        assert!(!valid_email(&format!("a@{}", "b".repeat(64))));
+    }
 }

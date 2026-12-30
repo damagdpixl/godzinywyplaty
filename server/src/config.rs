@@ -4,6 +4,9 @@ pub struct Config {
     pub database_url: String,
     pub jwt_secret: String,
     pub bind: String,
+    /// `GW_TRUST_PROXY=1`: key per-IP limits on the rightmost `X-Forwarded-For` hop. Only enable
+    /// when the server is behind a proxy (Caddy, cloudflared) that appends the real peer address.
+    pub trust_proxy: bool,
     pub access_ttl_secs: u64,
     pub refresh_ttl_secs: u64,
     pub public_base_url: String,
@@ -15,6 +18,7 @@ impl Config {
             database_url: var("DATABASE_URL", "postgres://gw:gw@localhost:5433/gw"),
             jwt_secret: var("JWT_SECRET", "dev-only-insecure-secret-change-me"),
             bind: var("BIND", "0.0.0.0:8081"),
+            trust_proxy: var("GW_TRUST_PROXY", "0") == "1",
             access_ttl_secs: secs("ACCESS_TTL_SECS", 900),
             refresh_ttl_secs: secs("REFRESH_TTL_SECS", 30 * 24 * 60 * 60),
             public_base_url: var("PUBLIC_BASE_URL", "http://localhost:8081"),

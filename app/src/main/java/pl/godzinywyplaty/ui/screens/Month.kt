@@ -41,6 +41,7 @@ fun MonthScreen(
     onBack: () -> Unit,
     onEditShift: (Shift) -> Unit,
     onOpenPayslip: () -> Unit = {},
+    calcError: String? = null,
 ) {
     Column(
         Modifier
@@ -57,6 +58,14 @@ fun MonthScreen(
                 Eyebrow(stringResource(R.string.month_eyebrow))
                 Text(monthLabel, style = TitleStyle, color = ink)
             }
+        }
+
+        if (calcError != null) {
+            Text(
+                stringResource(R.string.home_calc_error, calcError),
+                style = MetaStyle,
+                color = terra,
+            )
         }
 
         SectionCard {
@@ -99,7 +108,11 @@ fun MonthScreen(
             SectionCard(eyebrow = stringResource(R.string.month_components)) {
                 result.lines.forEachIndexed { index, line ->
                     if (index > 0) Rule()
-                    MoneyRow(line.label, Money.zl(line.amount))
+                    val labelRes = monthLineLabelRes(line.kind, line.label)
+                    MoneyRow(
+                        if (labelRes != null) stringResource(labelRes) else line.label,
+                        Money.zl(line.amount),
+                    )
                 }
             }
 
@@ -177,6 +190,22 @@ fun MonthScreen(
 }
 
 private fun isZero(value: String): Boolean = (value.toBigDecimalOrNull() ?: BigDecimal.ZERO).signum() == 0
+
+/**
+ * Maps a native pay-line kind to a localized label. Bonus names (user text) and unknown kinds
+ * return null so the caller falls back to the core label.
+ */
+internal fun monthLineLabelRes(kind: String, label: String): Int? = when (kind) {
+    "wage" -> R.string.month_line_wage
+    "saturday" -> R.string.month_line_saturday
+    "overtime" -> R.string.month_line_overtime
+    "night" -> R.string.month_line_night
+    "overtimeBonus" ->
+        if (label.contains("50")) R.string.month_line_overtime_bonus else R.string.month_line_overtime_bonus_mixed
+    "sunday" -> R.string.month_line_sunday
+    "holiday" -> R.string.month_line_holiday
+    else -> null
+}
 
 @Composable
 private fun minus(amount: String): String =

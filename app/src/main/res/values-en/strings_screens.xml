@@ -48,6 +48,14 @@
     <string name="badge_saturday">Saturday</string>
     <string name="badge_overtime">overtime</string>
     <string name="badge_planned">planned</string>
+    <string name="month_line_wage">Base pay</string>
+    <string name="month_line_saturday">Saturday allowance (DWS)</string>
+    <string name="month_line_overtime">Overtime hours pay</string>
+    <string name="month_line_night">Night hours pay</string>
+    <string name="month_line_overtime_bonus">Overtime bonus 50 %</string>
+    <string name="month_line_overtime_bonus_mixed">Overtime bonus</string>
+    <string name="month_line_sunday">Sunday allowance</string>
+    <string name="month_line_holiday">Holiday allowance</string>
 
     <string name="add_eyebrow">Shift</string>
     <string name="add_title_new">New shift</string>
@@ -113,6 +121,8 @@
     <string name="set_err_percent">Enter a percentage from 0 to 100</string>
     <string name="set_err_minutes">Enter minutes from 0 to 480</string>
     <string name="set_err_time">Time in the 22:00 format</string>
+    <string name="set_switch_on">on</string>
+    <string name="set_switch_off">off</string>
 
     <string-array name="month_locative">
         <item>January</item>
@@ -184,6 +194,7 @@
 
     <string name="acct_sec">Account</string>
     <string name="acct_title">Account</string>
+    <string name="acct_loading">Loading…</string>
     <string name="acct_set_line">Shifts are saved only on this phone. If you lose it, they cannot be recovered.</string>
     <string name="acct_manage">Manage account</string>
     <string name="acct_email">E-mail</string>
@@ -227,6 +238,8 @@
     <string name="acct_err_offline">No internet. Changes still save on the phone — try later.</string>
     <string name="acct_err_rate">Too many attempts. Wait 15 minutes.</string>
     <string name="acct_err_link">This link no longer works. Send a new one.</string>
+    <string name="acct_err_code">The code is wrong. Check the 6 digits from the message.</string>
+    <string name="acct_err_server">Could not reach the server. Try again later.</string>
     <string name="acct_err_password">The password must be at least 10 characters.</string>
     <string name="acct_err_email">Enter an e-mail address.</string>
     <string name="acct_privacy">The server holds only your e-mail and shifts. Payslip photos are never uploaded.</string>
